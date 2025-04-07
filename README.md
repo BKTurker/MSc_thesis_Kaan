@@ -28,4 +28,4 @@ Run MEBOCOST on the **Bosteels** use case to predict metabolite-mediated cell-ce
 
 ## Pending tasks
 
-### Integrating Compass constraints
+### - Integrating Compass constraints
