@@ -18,21 +18,44 @@ Run MEBOCOST on the **Bosteels** use case to predict metabolite-mediated cell-ce
 - Converted and loaded:
   - Gene expression matrix: `expression_matrix.csv`
   - Cell annotation metadata: `cell_annotations.csv`
+- R script used: `prepare_bosteels_expression_and_metadata.R`
 
-### MEBOCOST inference (without Compass)
-- Ran MEBOCOST on raw expression data without flux constraints
-- Exported group-averaged expression matrix: `avg_exp_mat.tsv`
-- Initial inference results:
-  - Output: `bosteels_mebocost_results.tsv`
-  - Communication events detected: **58**
+### MEBOCOST Without flux constraints
+- Performed MEBOCOST inference directly from expression data
+- Detected communication events: **58**
+- Saved group-averaged matrix for Compass: `avg_exp_mat.tsv`
 - Notebook: [`mebo_bosteels_w:o_compass.ipynb`](./mebo_bosteels_w:o_compass.ipynb)
+- Output plots in: [`no_compass_outputs/`](./no_compass_outputs/)
 
-### Compass integration
-- Ran COMPASS externally on `avg_exp_mat.tsv` to estimate metabolite production/secretion fluxes
-- Applied constraints using `mebo_obj._ConstainFlux_()` from MEBOCOST
-- Flux-constrained results:
-  - Output: `bosteels_mebocost_results_compass.tsv`
-- Notebook for full analysis: [`run_bosteels_w:compass.ipynb`](./run_bosteels_w:compass.ipynb)
+### MEBOCOST + Compass Flux Integration
+- Ran Compass externally using `avg_exp_mat.tsv`
+- Applied metabolite flux constraints via `mebo_obj._ConstainFlux_()`
+- Generated flux-refined communication predictions
+- Notebook: [`run_bosteels_w:compass.ipynb`](./run_bosteels_w:compass.ipynb)
+- Output results: `bosteels_mebocost_results_compass.tsv`
+- Output plots in: [`compass_outputs/`](./compass_outputs/)
 
-### Visualization & output (post-Compass)
-Output folder: [`compass_outputs/`](./compass_outputs/)
+## Environment setup: `mebocost_x86`
+
+To ensure compatibility with **MEBOCOST**, **COMPASS**, and **CPLEX**, a custom conda environment targeting x86-based architecture (Intel Mac or Rosetta on Apple Silicon) has been built.
+
+### Steps
+
+```bash
+# Create the environment
+conda create -n mebocost_x86 python=3.10
+conda activate mebocost_x86
+
+# Install MEBOCOST
+pip install mebocost
+
+# Specific versions for compatibility with Compass
+pip install pandas==1.5.3
+pip install numpy==1.24
+
+# Scanpy compatibility
+pip install scanpy==1.9.3
+
+# Install IBM CPLEX and docplex (you must have access to the CPLEX installer)
+# Follow IBM documentation to install CPLEX locally (v22.1.1 is used)
+pip install docplex
