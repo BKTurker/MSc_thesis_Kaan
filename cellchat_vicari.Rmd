@@ -136,6 +136,17 @@ if ("Dopamine" %in% cellchat_merged@netP$intact$pathways ||
 }
 ```
 
+# Ranking
+```{r}
+# Ranking of signaling pathways based on interaction strength
+df.rank.intact <- rankNet(cellchat_intact, mode = "single", measure = "weight", return.data = TRUE)
+df.rank.lesioned <- rankNet(cellchat_lesioned, mode = "single", measure = "weight", return.data = TRUE)
+
+# Top pathways
+head(df.rank.intact)
+head(df.rank.lesioned)
+```
+
 # Manual expression check for dopamine genes
 ```{r}
 # Check if dopamine-related genes are expressed
