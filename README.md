@@ -22,6 +22,7 @@ Fix: Filtered networks to retain only shared interaction pairs and matching cell
 ### SpatialFeaturePlot shows zero expression for Slc6a3
 Although Th had weak signals, Slc6a3 was not detected in any spot. This likely explains the absence of dopaminergic signaling predictions by NeuronChat, CellChat, and LIANA+.
 
+## Files
 | File                             | Description                                                |
 |----------------------------------|------------------------------------------------------------|
 | `neuronchat_vicari.Rmd`     | Full pipeline for NeuronChat analysis |
