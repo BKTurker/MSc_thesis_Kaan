@@ -1,0 +1,213 @@
+---
+title: "NeuronChat analysis of Vicari striatum dataset"
+author: "Burak Kaan TURKER"
+date: "2025-04-22"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Goal is to compare intact vs. lesioned striatal tissue from the Vicari Visium dataset with NeuronChat to infer and contrast cell–cell signalling networks.
+
+# Load libraries
+```{r}
+library(NeuronChat)
+library(Seurat)
+library(CellChat) 
+library(patchwork)
+library(ggplot2)
+library(ggalluvial)
+library(dplyr)
+library(future)
+
+# Memory and parallel settings
+plan(sequential)  # or multisession if needed
+options(future.globals.maxSize = 5 * 1024^3)  # 5GB
+```
+
+# Load Vicari data and merge slices
+```{r}
+# RDS containing multiple Seurat objects
+vicari_data <- readRDS("V11L12-109.rds") # 4 Visium slices
+
+
+# Each slice name
+sample_ids   <- paste0("slice", seq_along(vicari_data))
+
+# Merge samples into one Seurat object
+vicari_all   <- merge(vicari_data[[1]],
+                      y            = vicari_data[-1],
+                      add.cell.ids = sample_ids)
+
+print(vicari_all)
+```
+
+# Subset to striatum and split by lesion status
+```{r}
+# Subset to striatum region
+vicari_striatum <- subset(vicari_all, subset = region == "striatum")
+
+# Split into intact and lesioned
+vicari_intact <- subset(vicari_striatum, subset = lesion == "intact")
+vicari_lesioned <- subset(vicari_striatum, subset = lesion == "lesioned")
+```
+
+# Helper to build a NeuronChat object from a Seurat object
+```{r}
+buildNC <- function(seu) {
+  expr  <- GetAssayData(seu, assay = "SCT", slot = "data") # genes x cells
+  meta  <- seu@meta.data
+  gids  <- factor(meta$seurat_clusters) # group factor
+  
+  colnames(expr) <- rownames(meta) # to make sure matrix columns match meta row names
+  createNeuronChat(expr, group.by = gids, meta = meta, DB = "mouse") # to create NeuronChat object
+}
+```
+
+```{r}
+# Build objects for each condition
+nc_intact   <- buildNC(vicari_intact)
+nc_lesioned <- buildNC(vicari_lesioned)
+```
+
+# Run NeuronChat (100 permutations to estimate p-values)
+More permutations → stabler p-values
+```{r}
+nc_intact   <- run_NeuronChat(nc_intact,   M = 100)
+nc_lesioned <- run_NeuronChat(nc_lesioned, M = 100)
+```
+
+# Align the two networks
+To ensure both objects contain exactly the same interaction pairs
+```{r}
+align_nets <- function(nc1, nc2) {
+  common_intx <- intersect(names(nc1@net), names(nc2@net))
+  nc1@net <- nc1@net[common_intx]
+  nc2@net <- nc2@net[common_intx]
+
+  for (i in common_intx) {
+    g        <- intersect(rownames(nc1@net[[i]]), rownames(nc2@net[[i]]))
+    if (length(g) < 2) {
+      nc1@net[[i]] <- nc2@net[[i]] <- NULL # to   drop too-sparse pairs
+    } else {
+      nc1@net[[i]] <- nc1@net[[i]][g, g, drop = FALSE]
+      nc2@net[[i]] <- nc2@net[[i]][g, g, drop = FALSE]
+    }
+  }
+  list(nc1 = nc1, nc2 = nc2)
+}
+
+tmp            <- align_nets(nc_intact, nc_lesioned)
+nc_intact      <- tmp$nc1
+nc_lesioned    <- tmp$nc2
+```
+
+
+# Aggregation networks
+```{r}
+# Individual LR pairs into a single weight
+net_intact   <- net_aggregation(nc_intact@net,   method = "weight")
+net_lesioned <- net_aggregation(nc_lesioned@net, method = "weight")
+```
+
+# Visualize and explore networks
+```{r}
+# Circle plots
+netVisual_circle_neuron(net_intact,   title.name = "Intact")
+netVisual_circle_neuron(net_lesioned, title.name = "Lesioned")
+
+# Heatmaps
+heatmap_aggregated(nc_intact,   method = "weight")
+heatmap_aggregated(nc_lesioned, method = "weight")
+```
+
+# Identify and rank signaling patterns
+```{r}
+# Ranking interaction pairs
+rankNet_Neuron(nc_intact, slot.name = "net", measure = "weight", mode = "single")
+rankNet_Neuron(nc_lesioned, slot.name = "net", measure = "weight", mode = "single")
+```
+
+# Pattern analysis (outgoing motifs)
+```{r}
+nc_intact   <- identifyCommunicationPatterns_Neuron(nc_intact,
+                                                    slot.name = "net",
+                                                    pattern   = "outgoing",
+                                                    k         = 4)
+nc_lesioned <- identifyCommunicationPatterns_Neuron(nc_lesioned,
+                                                    slot.name = "net",
+                                                    pattern   = "outgoing",
+                                                    k         = 4)
+
+netAnalysis_river_Neuron(nc_intact,   slot.name = "net", pattern = "outgoing")
+netAnalysis_river_Neuron(nc_lesioned, slot.name = "net", pattern = "outgoing")
+# Each stream = signalling pattern
+```
+
+
+# Pair-wise comparison of intact vs lesioned
+```{r}
+# Merge NeuronChat objects
+nc_merged <- mergeNeuronChat(list(intact   = nc_intact,
+                                  lesioned = nc_lesioned),
+                             add.names = c("intact", "lesioned"))
+
+# functional similarity
+nc_merged <- computeNetSimilarityPairwise_Neuron(nc_merged,
+                                                 slot.name  = "net",
+                                                 type       = "functional",
+                                                 comparison = 1:2)
+
+nc_merged <- CellChat::netEmbedding(nc_merged,
+                                    slot.name   = "net_analysis",
+                                    type        = "functional",
+                                    comparison  = 1:2,
+                                    umap.method = "uwot") # avoids Python dependency
+
+nc_merged <- CellChat::netClustering(nc_merged,
+                                     slot.name = "net_analysis",
+                                     type      = "functional")
+
+netVisual_embeddingPairwise_Neuron(nc_merged,
+                                   slot.name  = "net_analysis",
+                                   type       = "functional",
+                                   comparison = 1:2)
+```
+
+# Global and pairwise differences
+
+```{r}
+# Compare global communication
+compareInteractions_Neuron(nc_merged, measure = "weight", comparison = 1:2)
+
+# Rank differences between intact and lesioned
+rankNet_Neuron(nc_merged, mode = "comparison", measure = "weight", comparison = 1:2)
+```
+
+# Dopaminergic ligand–receptor pairs
+```{r}
+# Identify all interactions containing “DA_” ligand or “Drd” receptor
+dop   <- grep("DA_|Drd", names(nc_intact@net), value = TRUE)
+
+# Circle plots for each pair
+for (p in dop) {
+  netVisual_circle_neuron(nc_intact@net[[p]],
+                          title.name = paste(p, "(intact)"))
+  netVisual_circle_neuron(nc_lesioned@net[[p]],
+                          title.name = paste(p, "(lesioned)"))
+}
+```
+
+# Spatial context
+```{r}
+SpatialFeaturePlot(vicari_intact,
+                   features = c("Th", "Slc6a3"))
+SpatialFeaturePlot(vicari_lesioned,
+                   features = c("Th", "Slc6a3"))
+
+# receptor expression is not altered at all
+# 2 additional libraries for nichenet, contact if you have an error
+```
+
