@@ -46,4 +46,4 @@ AllCountsFilteredException: All counts filtered
 - [ ] **Method 3**: DEG-filtered interaction inference
 
 ## 📎 Resources
-- [CellPhoneDB v5 Documentation](https://github.com/ventolab/CellphoneDB)
+- [CellPhoneDB v5 github](https://github.com/ventolab/CellphoneDB)
