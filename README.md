@@ -7,8 +7,7 @@ Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels sin
 - Generated `.h5ad` expression input and `meta.txt` files for CellPhoneDB.
 - Ran **Method 1 (simple analysis)** to compute average expression of ligand–receptor pairs.
 
-### CellPhoneDB Analysis (Method 1: Simple Means)
-
+### CellPhoneDB analysis (Method 1: Simple Means)
 - Run with:
   - No statistical inference
   - Threshold-based filtering (≥10% cells expressing)
@@ -20,10 +19,8 @@ Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels sin
 | `mouse_to_human.py` | Python script to convert mouse genes to human HGNC symbols using g:Profiler. |
 | `cpdb_bosteels.ipynb` | Notebook to run CellPhoneDB pipeline on the processed data. |
 
-## Environment Setup
-
+## Environment setup
 To ensure compatibility with CellPhoneDB v5, the following conda environment was created and used:
-
 ```bash
 # Create a new environment
 conda create -n cpdb_3.8 python=3.8
@@ -34,7 +31,7 @@ pip install cellphonedb==5.0.1
 pip install anndata pandas scanpy gprofiler-official
 ```
 
-## How to Reproduce
+## How to reproduce
 1. prepare_bosteels_expression_and_metadata.R
 2. mouse_to_human.py
 3. run_cpdb.py
