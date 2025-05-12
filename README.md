@@ -28,4 +28,4 @@ Although Th had weak signals, Slc6a3 was not detected in any spot. This likely e
 | `neuronchat_vicari.Rmd`     | Full pipeline for NeuronChat analysis |
 
 ## Resources
-[CellPhoneDB v5 github](https://github.com/Wei-BioMath/NeuronChat)
+[NeuronChat github](https://github.com/Wei-BioMath/NeuronChat)
