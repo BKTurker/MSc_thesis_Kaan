@@ -20,7 +20,7 @@ Error in Gi * Gj : non-conformable arrays
 ```
 Fix: Filtered networks to retain only shared interaction pairs and matching cell groups using a custom align_nets() function.
 ### SpatialFeaturePlot shows zero expression for Slc6a3
-Although Th had weak signals, Slc6a3 was not detected in any spot. This likely explains the absence of dopaminergic signaling predictions by NeuronChat, CellChat, and LIANA+.
+Although Th had weak signals, Slc6a3 was not detected in any spot.
 
 ## Files
 | File                             | Description                                                |
