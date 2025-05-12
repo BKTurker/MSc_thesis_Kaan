@@ -1,7 +1,7 @@
 # NeuronChat analysis of the Vicari dataset
 **NeuronChat pipeline** applied to the **mouse striatum** from the **Vicari Visium spatial transcriptomics dataset**. The aim is to analyze and compare **neural-specific cell–cell communication** in **intact** vs **lesioned** striatal tissue and to focus on **neurotransmitter-mediated signaling**, especially **dopaminergic** communication.
 
-## Results
+## What has been found
 - **Lesioned tissue** showed slightly higher **overall interaction strength** than intact.
 - **GABAergic signaling (Gabbr1)** consistently ranked top in both conditions.
 - Clear **signaling changes** observed in several neurotransmitter pathways (e.g., Glutamate, Nrxn-Nlgn).
