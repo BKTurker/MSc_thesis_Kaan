@@ -72,13 +72,13 @@ This occurs when CPDB cannot match gene identifiers to its human database.
 	•	Remove duplicated gene symbols by aggregating to the max/mean expression per symbol before writing .h5ad.
 	•	Make sure expression_matrix_human*.csv and cell_annotations.csv share the same cell names.
 
-2. s
+2. 
 ```text
 Can’t run cellphonedb plot …
 ```
 The v5 PyPI package may not install a CLI. Use the Python API (as in the notebooks) or plot directly with pandas/seaborn.
 
-3. s
+3. 
 ```text
 Unicode/decoding errors
 ```
