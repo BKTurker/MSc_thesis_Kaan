@@ -2,10 +2,11 @@
 Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels single-cell RNA-seq dataset**, focusing on **ligand–receptor interaction inference**. The analysis uses **human orthologs**, converted from the original mouse data.
 
 ## Summary
-- Extracted expression matrix and cell metadata from the Bosteels Seurat object.
-- Converted mouse gene symbols to human HGNC symbols using `gprofiler`.
-- Generated `.h5ad` expression input and `meta.txt` files for CellPhoneDB.
-- Ran **Method 1 (simple analysis)** to compute average expression of ligand–receptor pairs.
+- Export expression and metadata from the Seurat object.
+- Convert mouse → human (HGNC) gene labels.
+- Build .h5ad + meta.txt inputs and download CellPhoneDB v5.
+- Ran **Method 1 (simple analysis)** to compute average expression of ligand–receptor pairs or Method 3 (DEG-aware).
+- Generate metabolite-centric plots.
 
 ## Files
 | File | Description |
