@@ -35,21 +35,21 @@ pip install anndata pandas scanpy gprofiler-official
 ## How to reproduce
 1. Export expression and metadata
 - Run prepare_bosteels_expression_and_metadata.R to obtain:
-  •	expression_matrix.csv (genes × cells, typically log-normalized data slot)
-  •	cell_annotations.csv (rows = cells, must include final cell type label)
+- 	expression_matrix.csv (genes × cells, typically log-normalized data slot)
+- 	cell_annotations.csv (rows = cells, must include final cell type label)
 3. Convert mouse → human
 - Run mouse_to_human.py to create expression_matrix_human_cpdb.csv (rows = HGNC symbols, columns = cells).
 4. Run CPDB (Method 1 and/or Method 2)
 - Open cpdb_bosteels.ipynb. It:
-•	Aligns expression columns with metadata rows
-•	Saves bosteels_counts.h5ad and bosteels_meta.txt
-•	Downloads CellPhoneDB v5 into db/v5.0.0/
-•	Runs CPDB (choose statistical Method 2 or simple means Method 1)
+- 	Aligns expression columns with metadata rows
+- 	Saves bosteels_counts.h5ad and bosteels_meta.txt
+- 	Downloads CellPhoneDB v5 into db/v5.0.0/
+- 	Runs CPDB (choose statistical Method 2 or simple means Method 1)
 5. Run CPDB (Method 3: DEG-aware)
 - Open step3_degs_cpdb.ipynb. It:
-	•	Computes per-cluster DEGs (Scanpy Wilcoxon, FDR < 0.05, logFC > 0)
-	•	Writes bosteels_degs.txt (two columns: cell_type, gene)
-	•	Runs cpdb_degs_analysis_method to produce cpdb_output_DEGs/
+- 	Computes per-cluster DEGs (Scanpy Wilcoxon, FDR < 0.05, logFC > 0)
+- 	Writes bosteels_degs.txt (two columns: cell_type, gene)
+- 	Runs cpdb_degs_analysis_method to produce cpdb_output_DEGs/
 6. Visualise Method-3 outputs
 - Open degs_metabolite_plots.ipynb to generate:
 	•	top_metabolites_barplot.png
