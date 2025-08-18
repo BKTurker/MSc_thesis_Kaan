@@ -7,11 +7,6 @@ Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels sin
 - Generated `.h5ad` expression input and `meta.txt` files for CellPhoneDB.
 - Ran **Method 1 (simple analysis)** to compute average expression of ligand–receptor pairs.
 
-### CellPhoneDB analysis (Method 1: Simple Means)
-- Run with:
-  - No statistical inference
-  - Threshold-based filtering (≥10% cells expressing)
-
 ## Files
 | File | Description |
 |------|-------------|
