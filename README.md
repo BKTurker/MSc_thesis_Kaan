@@ -35,7 +35,7 @@ pip install anndata pandas scanpy gprofiler-official
 ## How to reproduce
 1. Export expression and metadata
 - Run prepare_bosteels_expression_and_metadata.R to obtain:
-- 	expression_matrix.csv (genes × cells, typically log-normalized data slot)
+	- 	expression_matrix.csv (genes × cells, typically log-normalized data slot)
 - 	cell_annotations.csv (rows = cells, must include final cell type label)
 3. Convert mouse → human
 - Run mouse_to_human.py to create expression_matrix_human_cpdb.csv (rows = HGNC symbols, columns = cells).
