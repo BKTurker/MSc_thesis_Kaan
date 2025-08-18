@@ -52,9 +52,9 @@ pip install anndata pandas scanpy gprofiler-official
 - 	Runs cpdb_degs_analysis_method to produce cpdb_output_DEGs/
 6. Visualise Method-3 outputs
 - Open degs_metabolite_plots.ipynb to generate:
-	•	top_metabolites_barplot.png
-	•	metabolite_receiver_heatmap.png
-	•	metabolite_network.png
+- 	top_metabolites_barplot.png
+- 	metabolite_receiver_heatmap.png
+- 	metabolite_network.png
 
 
 ## Troubleshooting:
