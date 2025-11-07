@@ -1,0 +1,444 @@
+---
+title: "NicheNet on Visium dopamine SMA"
+author: "Marlies Brouckaert"
+date: "2024-01-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+  knitr::opts_chunk$set(echo = TRUE)
+
+  library(Seurat)
+  library(SeuratData)
+  library(tidyverse)
+  library(ggplot2)
+  library(patchwork)
+  library(dplyr)
+  library(readr)
+  library(nichenetr)
+
+  data_dir <- "C:/Users/marliesbr/Desktop/projects/metaNN/metalinks_upgrade/usecases/Dopamine_Vicari/data"
+  out_dir <- "C:/Users/marliesbr/Desktop/projects/metaNN/metalinks_upgrade/usecases/Dopamine_Vicari/results"
+  array<- "V11L12-109"
+
+```
+
+# Materials
+
+## Input data
+
+The main function of NicheNet only needs a list of gene names for the 1) gene set of interest, 2) expressed ligands, and 3) expressed receptors. We provide code to obtain these genes, but as minimal input users need a gene expression matrix with cell type annotations. We do recommend users to provide a Seurat (at least v3) object for additional helper functions, but this is not strictly necessary.
+
+### Loading in the Visium data
+
+We processed the Visium objects of 4 different replicate slices in one object.
+
+```{r load in the Visium data}
+
+  in_file <- paste0(file.path(data_dir, array), ".rds")
+  seurat_list <- readRDS(in_file)
+
+```
+
+
+### Human/Mouse networks
+
+These are the temporary files that are currently only available on the T-drive.
+
+
+```{r download mouse sigmaNN networks}
+
+  # # old version
+  # ligand_target_matrix <- readRDS("~/Projects/30_Niche_multiverse/data/sigmaNN/lt_matrix_metabolites_mouseNNv2.rds")
+  # 
+  # lr_network <- readRDS("~/Projects/30_Niche_multiverse/data/sigmaNN/lr_network_metabolites_mouseNNv2.rds")
+
+  # metalinks update
+data.dir<- "C:/Users/marliesbr/Desktop/projects/metaNN/data"
+lr_network <- readRDS(file.path(data.dir, "lr_network_metalinks_mouseNNv2.rds"))
+ligand_target_matrix <- readRDS(file.path(data.dir, "lt_matrix_metalinks_mouseNNv2.rds"))
+  
+  
+  # rename it for later storage for the compoarison
+  sigma_ligand_target_matrix <- ligand_target_matrix
+  sigma_lr_network <- lr_network
+
+```
+
+The ligand-target prior model is a matrix describing the potential that a ligand may regulate a target gene, and it is used to run the ligand activity analysis. The ligand-receptor network contains information on potential ligand-receptor bindings, and it is used to identify potential ligands. Finally, the weighted ligand-receptor network contains weights representing the potential that a ligand will bind to a receptor, and it is used for visualization.
+
+These networks were translated from human to mouse gene names using one-to-one orthologs when feasible, and one-to-many conversion was allowed when necessary (for instance, when one human gene symbol corresponded to two mouse gene symbols). Users that are interested in building prior models for other organisms can either create an organism-specific model using data sources relevant to that organism, or use the existing human NicheNet model to convert human gene symbols to their corresponding one-to-one orthologs in the organism of interest. However, this decision depends on one hand, the availability of data for the organism of interest and on the other, the homology between humans and the organism of interest. For instance, using the human model and converting gene symbols might work for primates, but creating a new model from species-specific data sources is better suited for organisms like Drosophila.
+
+# Procedure
+
+▲ CRITICAL The procedure described here also includes the sender-focused approach. ▲ CRITICAL As two conditions are present in this example dataset, the gene set of interest is chosen as the DE genes between these conditions in the receiver cell type, as shown in Figure 2.
+
+## Feature extraction
+
+For the DE we need to check what the Identities are. Since we want to check what the expressed genes are in the receiver celltype, we are going to use the *loupe* variable.
+
+```{r feature extraction - II}
+
+ for (i in seq_along(seurat_list)) {
+     print(names(seurat_list[i]))
+     Idents(seurat_list[[i]]) <- seurat_list[[i]]$loupe
+     print(levels(Idents(seurat_list[[i]])))
+   }
+
+```
+
+
+Define a "receiver" cell population.
+
+```{r feature extraction - IV}
+
+receiver <- "CP" 
+
+```
+
+▲ CRITICAL STEP The receiver cell population can only consist of one cell type.
+
+? TROUBLESHOOTING
+
+Determine which genes are expressed in the receiver cell population. We see that about a third of the genes seem to be expressed in the CP.
+
+```{r feature extraction - V}
+
+# we get an error that should be fixed in the wrapper function
+# let's test and try to debug it
+ seurat_obj <- seurat_list[[1]]
+  
+  get_expressed_genes <- function (ident, seurat_obj, pct = 0.2, assay_oi = NULL) 
+{
+    requireNamespace("Seurat")
+    requireNamespace("dplyr")
+    if (!is.null(assay_oi)) {
+        if (!assay_oi %in% Seurat::Assays(seurat_obj)) {
+            stop("assay_oi should be an assay of your Seurat object")
+        }
+    }
+    cells_oi = Idents(seurat_obj) %>% .[Idents(seurat_obj) %in% 
+        ident] %>% names()
+    if (!is.null(assay_oi)) {
+        cells_oi_in_matrix = intersect(colnames(seurat_obj[[assay_oi]]@data), 
+            cells_oi)
+        exprs_mat = seurat_obj[[assay_oi]]@data %>% .[, cells_oi_in_matrix]
+    }
+    else {
+        if ("integrated" %in% names(seurat_obj@assays)) {
+            warning("Seurat object is result from the Seurat integration workflow. The expressed genes are now defined based on the integrated slot. You can change this via the assay_oi parameter of the get_expressed_genes() functions. Recommended assays: RNA or SCT")
+            cells_oi_in_matrix = intersect(colnames(seurat_obj@assays$integrated@data), 
+                cells_oi)
+            if (length(cells_oi_in_matrix) != length(cells_oi)) 
+                stop("Not all cells of interest are in your expression matrix (seurat_obj@assays$integrated@data). Please check that the expression matrix contains cells in columns and genes in rows.")
+            exprs_mat = seurat_obj@assays$integrated@data %>% 
+                .[, cells_oi_in_matrix]
+        }
+        else if ("SCT" %in% names(seurat_obj@assays) & !"Spatial" %in% 
+            names(seurat_obj@assays)) {
+            warning("Seurat object is result from the Seurat single-cell transform workflow. The expressed genes are defined based on the SCT slot. You can change this via the assay_oi parameter of the get_expressed_genes() functions. Recommended assays: RNA or SCT")
+            cells_oi_in_matrix = intersect(colnames(seurat_obj@assays$SCT@data), 
+                cells_oi)
+            if (length(cells_oi_in_matrix) != length(cells_oi)) 
+                stop("Not all cells of interest are in your expression matrix (seurat_obj@assays$SCT@data). Please check that the expression matrix contains cells in columns and genes in rows.")
+            exprs_mat = seurat_obj@assays$SCT@data %>% .[, cells_oi_in_matrix]
+        }
+        else if ("Spatial" %in% names(seurat_obj@assays) & !"SCT" %in% 
+            names(seurat_obj@assays)) {
+            warning("Seurat object is result from the Seurat spatial object. The expressed genes are defined based on the Spatial slot. If the spatial data is spot-based (mixture of cells) and not single-cell resolution, we recommend against directly using nichenetr on spot-based data (because you want to look at cell-cell interactions, and not at spot-spot interactions! ;-) )")
+            cells_oi_in_matrix = intersect(colnames(seurat_obj@assays$Spatial@data), 
+                cells_oi)
+            if (length(cells_oi_in_matrix) != length(cells_oi)) 
+                stop("Not all cells of interest are in your expression matrix (seurat_obj@assays$Spatial@data). Please check that the expression matrix contains cells in columns and genes in rows.")
+            exprs_mat = seurat_obj@assays$Spatial@data %>% .[, 
+                cells_oi_in_matrix]
+        }
+        else if ("Spatial" %in% names(seurat_obj@assays) & "SCT" %in% 
+            names(seurat_obj@assays)) {
+            warning("Seurat object is result from the Seurat spatial object, followed by the SCT workflow. If the spatial data is spot-based (mixture of cells) and not single-cell resolution, we recommend against directly using nichenetr on spot-based data (because you want to look at cell-cell interactions, and not at spot-spot interactions! The expressed genes are defined based on the SCT slot, but this can be changed via the assay_oi parameter.")
+            cells_oi_in_matrix = intersect(colnames(seurat_obj@assays$SCT@data), 
+                cells_oi)
+            if (length(cells_oi_in_matrix) != length(cells_oi)) 
+                stop("Not all cells of interest are in your expression matrix (seurat_obj@assays$Spatial@data). Please check that the expression matrix contains cells in columns and genes in rows.")
+            exprs_mat = seurat_obj@assays$SCT@data %>% .[, cells_oi_in_matrix]
+        }
+        else {
+            if (sum(cells_oi %in% colnames(seurat_obj@assays$RNA@data)) == 
+                0) 
+                stop("None of the cells are in colnames of 'seurat_obj@assays$RNA@data'. The expression matrix should contain cells in columns and genes in rows.")
+            cells_oi_in_matrix = intersect(colnames(seurat_obj@assays$RNA@data), 
+                cells_oi)
+            if (length(cells_oi_in_matrix) != length(cells_oi)) 
+                stop("Not all cells of interest are in your expression matrix (seurat_obj@assays$RNA@data). Please check that the expression matrix contains cells in columns and genes in rows.")
+            exprs_mat = seurat_obj@assays$RNA@data %>% .[, cells_oi_in_matrix]
+        }
+    }
+    n_cells_oi_in_matrix = length(cells_oi_in_matrix)
+    if (n_cells_oi_in_matrix < 5000) {
+        genes = exprs_mat %>% apply(1, function(x) {
+            sum(x > 0)/n_cells_oi_in_matrix
+        }) %>% .[. >= pct] %>% names()
+    }
+    else {
+        splits = split(1:nrow(exprs_mat), ceiling(seq_along(1:nrow(exprs_mat))/100))
+        genes = splits %>% lapply(function(genes_indices, exprs, 
+            pct, n_cells_oi_in_matrix) {
+            begin_i = genes_indices[1]
+            end_i = genes_indices[length(genes_indices)]
+            exprs = exprs[begin_i:end_i, , drop = FALSE]
+            genes = exprs %>% apply(1, function(x) {
+                sum(x > 0)/n_cells_oi_in_matrix
+            }) %>% .[. >= pct] %>% names()
+        }, exprs_mat, pct, n_cells_oi_in_matrix) %>% unlist() %>% 
+            unname()
+    }
+    return(genes)
+  }
+
+
+  expressed_genes_receiver_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+   expressed_genes_receiver_list[[i]] <- get_expressed_genes(receiver, seurat_list[[i]],  pct = 0.10, assay_oi = "SCT")
+   }
+
+# if we make the target genes more abundantly expressed (0.2, or 0.25), the ranking increases
+# # if we make the target genes less abundantly expressed (0.05), the ranking increases
+  
+```
+
+▲ CRITICAL STEP By default, get_expressed_genes considers genes to be expressed if they have non-zero counts in at least 10% of the cell population (pct argument). Users are also free to define expressed genes differently in a way that fits their data. 
+
+Get a list of all receptors available in the ligand-receptor network, and define expressed receptors as genes that are in the ligand-receptor network and expressed in the receiver.
+
+```{r feature extraction - VI}
+  
+  # how many receptors available now in NicheNet? 1084
+  all_receptors <- unique(lr_network$to)  
+
+  # dopamine receptors
+  dopamine_receptors <- c("Drd1", "Drd2")
+  dopamine_receptors %in% all_receptors # we see that the dopamine receptors are not available in NicheNet
+
+  expressed_receptors_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+   expressed_receptors_list[[i]] <- intersect(all_receptors, expressed_genes_receiver_list[[i]]) 
+   }
+  
+
+
+```
+
+Define the potential ligands as all ligands whose cognate receptors are expressed. 
+
+```{r feature extraction - VII}
+
+  potential_ligands_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+   potential_ligands_list[[i]] <- unique(lr_network[lr_network$to %in% expressed_receptors_list[[i]], ]$from)
+   }
+
+
+```
+
+*(Optional)* For the sender-focused approach, define sender cell types and expressed genes in all populations combined. Then, filter potential ligands to those that are expressed in sender cells. We do not need to run this.
+
+```{r feature extraction - VIII, eval=FALSE, include=FALSE}
+
+sender_celltypes <- c("CD4 T", "Treg", "Mono", "NK", "B", "DC") 
+
+list_expressed_genes_sender <- lapply(sender_celltypes, function(celltype) {get_expressed_genes(celltype, seuratObj, pct = 0.05)}) 
+
+expressed_genes_sender <- unique(unlist(list_expressed_genes_sender)) 
+
+potential_ligands_focused <- intersect( 
+potential_ligands, expressed_genes_sender) 
+```
+
+Define the reference condition and condition of interest.
+
+```{r feature extraction - IX}
+
+condition_oi <- "intact" 
+
+condition_reference <- "lesioned" 
+
+```
+
+▲ CRITICAL STEP The condition of interest is the condition after the CCC event has taken place, or the 'case' group in case-control studies. Here, it represents the condition after LCMV infection. #???
+
+Define the gene set of interest that represents the cell-cell communication event to be studied. First, create a new Seurat object that only contains the receiver cell type, and change its identity to the treatment condition instead of cell type. Then, perform DE analysis between the treatment conditions within the receiver cell type. Finally, define the gene set of interest as significantly DE genes, i.e., genes with adjusted p-value lower than or equal to 0.05 and absolute log-fold change greater than 0.25.
+
+```{r feature extraction - X}
+
+  # we already subsetted the data
+
+  # set the identity to the lesion and get the DE genes
+
+  DE_table_receiver_list <- list()
+ 
+   for (i in seq_along(seurat_list)) {
+     print(names(seurat_list[i]))
+     Idents(seurat_list[[i]]) <- seurat_list[[i]]$lesion
+     DE_table_receiver_list[[i]] <-  
+     FindMarkers(seurat_list[[i]], assay = "SCT", min.pct = 0.1, ident.1 = "intact", ident.2 = "lesioned")
+   }
+
+  # filtering out the DE genes to get the geneset of interest
+  
+  geneset_oi_list <- list()
+  
+  for (i in seq_along(seurat_list)) {
+     print(names(seurat_list[i]))
+     geneset_oi_list[[i]] <-  DE_table_receiver_list[[i]] [DE_table_receiver_list[[i]]$p_val_adj <= 0.05 & abs(DE_table_receiver_list[[i]]$avg_log2FC) >= 0.25, ] 
+     geneset_oi_list[[i]] <- rownames(geneset_oi_list[[i]])[rownames(geneset_oi_list[[i]]) %in% rownames(ligand_target_matrix)] 
+   }
+  
+
+```
+
+▲ CRITICAL STEP By default, both genes that are up and downregulated are considered. Users can choose to focus on only one direction (typically upregulation) by removing the abs() function and adjusting the equality term to either \>= 0.25 or \<= -0.25 for up and downregulation, respectively. We recommend the gene set of interest to contain between 20 and 2000 genes for optimal ligand activity prediction. Moreover, the number of background genes should be sufficiently greater than those of the gene set of interest.
+
+Determine background genes as all the genes expressed in the receiver cell type that are also in the ligand-target matrix.
+
+```{r feature extraction - XI}
+
+ 
+  background_expressed_genes_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+    print(names(seurat_list[i]))
+    background_expressed_genes_list[[i]] <- expressed_genes_receiver_list[[i]][ 
+expressed_genes_receiver_list[[i]] %in% rownames(ligand_target_matrix)] 
+   }
+
+   # the geneset of interest seems very specific with respect to the background
+  
+```
+
+## Ligand activity analysis and downstream prediction
+
+Perform the ligand activity analysis, then sort the ligands based on the area under the precision-recall curve (AUPR).
+
+
+## Ligand activity analysis and downstream prediction
+
+Perform the ligand activity analysis, then sort the ligands based on the area under the precision-recall curve (AUPR).
+
+```{r ligand activity - I}
+
+  ligand_activities_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+    print(names(seurat_list[i]))
+    ligand_activities_list[[i]] <- predict_ligand_activities( geneset = geneset_oi_list[[i]], 
+                                                              background_expressed_genes = background_expressed_genes_list[[i]],
+                                                              ligand_target_matrix = ligand_target_matrix, 
+                                                              potential_ligands = potential_ligands_list[[i]]) 
+    ligand_activities_list[[i]] <- ligand_activities_list[[i]][order(ligand_activities_list[[i]]$pearson, 	decreasing = TRUE), ] 
+   } 
+
+
+  # checking where dopamine is
+  lapply(ligand_activities_list,function(ligand_activities){
+      which(ligand_activities$test_ligand %in% "Dopamine")
+  })
+
+
+  
+
+```
+
+```{r ligand activity - I}
+
+  ligand_activities_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+    print(names(seurat_list[i]))
+    ligand_activities_list[[i]] <- predict_ligand_activities( geneset = geneset_oi_list[[i]], 
+                                                              background_expressed_genes = background_expressed_genes_list[[i]],
+                                                              ligand_target_matrix = ligand_target_matrix, 
+                                                              potential_ligands = potential_ligands_list[[i]]) 
+    ligand_activities_list[[i]] <- ligand_activities_list[[i]][order(ligand_activities_list[[i]]$auroc, 	decreasing = TRUE), ] 
+   } 
+
+
+  # checking where dopamine is
+  lapply(ligand_activities_list,function(ligand_activities){
+      which(ligand_activities$test_ligand %in% "Dopamine")
+  })
+
+
+  
+
+```
+```{r ligand activity - I}
+
+  ligand_activities_list <- list()
+
+  for (i in seq_along(seurat_list)) {
+    print(names(seurat_list[i]))
+    ligand_activities_list[[i]] <- predict_ligand_activities( geneset = geneset_oi_list[[i]], 
+                                                              background_expressed_genes = background_expressed_genes_list[[i]],
+                                                              ligand_target_matrix = ligand_target_matrix, 
+                                                              potential_ligands = potential_ligands_list[[i]]) 
+    ligand_activities_list[[i]] <- ligand_activities_list[[i]][order(ligand_activities_list[[i]]$aupr_corrected, 	decreasing = TRUE), ] 
+   } 
+
+
+  # checking where dopamine is
+  lapply(ligand_activities_list,function(ligand_activities){
+      which(ligand_activities$test_ligand %in% "Dopamine")
+  })
+
+
+  
+
+```
+```{r plots}
+
+for (i in seq_along(seurat_list)) {
+    ligand_activities <- ligand_activities_list[[i]] 
+    geneset_oi <- geneset_oi_list[[i]] 
+    background_expressed_genes <- background_expressed_genes_list[[i]]
+    best_upstream_ligands <- ligand_activities %>% top_n(25, aupr_corrected) %>% 
+      arrange(-aupr_corrected) %>% pull(test_ligand)
+    head(best_upstream_ligands)
+
+
+  p_hist_lig_activity = ggplot(ligand_activities, aes(x=pearson)) + 
+    geom_histogram(color="black", fill="darkorange")  + 
+    # geom_density(alpha=.1, fill="orange") +
+    geom_vline(aes(xintercept=min(ligand_activities %>% top_n(20, aupr_corrected) %>% pull(aupr_corrected))), color="red", linetype="dashed", size=1) + 
+    labs(x="ligand activity (PCC)", y = "# ligands") +
+    theme_classic()
+  p_hist_lig_activity
+
+
+active_ligand_target_links_df <- best_upstream_ligands %>% lapply(get_weighted_ligand_target_links,geneset = geneset_oi, ligand_target_matrix = ligand_target_matrix, n = 250) %>% bind_rows()
+
+
+nrow(active_ligand_target_links_df)
+
+active_ligand_target_links <- prepare_ligand_target_visualization(ligand_target_df =  active_ligand_target_links_df, ligand_target_matrix = ligand_target_matrix, cutoff = 0.25)
+
+nrow(active_ligand_target_links_df)
+head(active_ligand_target_links_df)
+
+order_ligands <- intersect(best_upstream_ligands, colnames(active_ligand_target_links)) %>% rev()
+order_targets <- active_ligand_target_links_df$target %>% unique() %>% intersect(rownames(active_ligand_target_links))
+vis_ligand_target <- active_ligand_target_links[order_targets,order_ligands] %>% t()
+
+p_ligand_target_network <- vis_ligand_target %>% make_heatmap_ggplot("Prioritized DC1-ligands","Homeostatic signature genes in late mature DC1 cells", color = "purple",legend_position = "top", x_axis_position = "top",legend_title = "Regulatory potential") + scale_fill_gradient2(low = "whitesmoke",  high = "purple", breaks = c(0,0.025, 0.05, 0.1)) + theme(axis.ticks = element_blank(), axis.title.x = element_text(vjust = 0.8))
+
+p_ligand_target_network
+
+
+ggsave(filename = paste0(paste0('regpotplot_HR_dataset',names(seurat_list[i])), '.svg'), path = 'C:/Users/marliesbr/Desktop/projects/metaNN/metalinks_upgrade/usecases/Dopamine_Vicari/results/', device='png', dpi=700)
+
+}
+
+```
+```
