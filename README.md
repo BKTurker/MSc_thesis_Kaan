@@ -36,7 +36,7 @@ The negative dopamine result does not mean that dopamine is absent from the Vica
 
 Therefore, LIANA+ is interpreted here as informative for alternative metabolite-prior communication patterns, but it did not recover the dopamine ground-truth signal in this benchmark.
 
-## Figures generated
+## Main figures
 | Figure | Description |
 |---|---|
 | `figure_top_metabolite_ligands_priority_score.png` | Top inferred metabolite ligands ranked by LIANA+ priority score |
