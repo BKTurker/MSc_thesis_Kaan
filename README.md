@@ -13,24 +13,22 @@ Specifically, the analysis asks:
 - How do LIANA+ results compare with the dopamine-focused Sigma-NicheNet benchmark?
 
 ## What has been done
-- Loaded and preprocessed the merged Vicari AnnData object (`V11L12-109_merged.h5ad`)
-- Subsetted the dataset to the striatum region
-- Exported the same Metalinks ligand-receptor resource used by Sigma-NicheNet
-- Ran LIANA+ using the metabolite-prior workflow
-- Used Metalinks production-degradation information to infer metabolite activity from transcriptomics
-- Converted human production-degradation genes to mouse orthologs using g:Profiler
-- Ran LIANA+ metabolite-receptor inference globally and separately for intact and lesioned conditions
-- Ranked inferred metabolite ligands by LIANA+ magnitude rank
-- Compared metabolite priorities between intact and lesioned tissue
-- Tracked Dopamine and L-DOPA through the LIANA+ pipeline
-- Generated thesis-ready visualizations
+- Preprocessed the merged Vicari AnnData object and subsetted to striatum spots.
+- Reused the Metalinks ligand-receptor resource from the Sigma-NicheNet prior for fairer comparison.
+- Confirmed that Dopamine and L-Dopa are present in the Metalinks LR resource.
+- Queried Metalinks production-degradation information for transcriptome-based metabolite activity inference.
+- Converted human production-degradation genes to mouse orthologs using g:Profiler.
+- Ran the LIANA+ metabolite-prior workflow globally and separately for intact and lesioned striatum.
+- Ranked inferred metabolite ligands by LIANA+ magnitude rank and priority score.
+- Compared metabolite priorities between intact and lesioned conditions.
+- Generated final figures for top metabolite ligands, lesion-associated metabolite shifts, dopamine/L-Dopa retention, and sender-receiver metabolite communication.
  
 ## Main findings
-LIANA+ prioritized broad metabolite classes rather than dopamine-related metabolites. The strongest inferred metabolite ligands included amino acids, lipids, nucleotides, and energy-related metabolites such as L-glutamine, glycine, cholesterol, GABA, AMP, and ADP.
-
-Dopamine and L-DOPA were present in the Metalinks ligand-receptor resource, meaning they were available as candidate metabolite ligands. However, they were not retained in the inferred metabolite modality and did not appear in the final LIANA+ metabolite-mediated communication output.
-
-This suggests that, in this transcriptomics-only LIANA+ metabolite-prior run, the available production-degradation and transporter gene evidence was not sufficient to infer dopamine or L-DOPA activity in the Vicari striatum.
+- LIANA+ prioritized amino acid, lipid, nucleotide, and energy-related metabolites, including L-glutamine, glycine, cholesterol, GABA, AMP, and ADP.
+- Dopamine and L-Dopa were present in the Metalinks ligand-receptor resource.
+- However, Dopamine and L-DOPA were not retained in the inferred metabolite modality and did not appear in the final LIANA+ output.
+- This suggests that the transcriptome-based production-degradation evidence was insufficient for LIANA+ to infer dopamine activity in the Vicari striatum.
+- LIANA+ therefore recovered alternative metabolite-prior communication patterns, but did not recover the dopamine benchmark signal in this analysis.
 
 ## Important interpretation
 
@@ -63,14 +61,14 @@ Several technical issues were encountered and resolved during the analysis:
 ## Key files
 | File | Description |
 |---|---|
-| `V11L12-109_merged.h5ad` | Input AnnData object used for the LIANA+ analysis |
-| `V11L12-109_merged.h5Seurat` | Original/intermediate Seurat-format object |
-| `seurat_to_anndata.R` | Script used to convert Seurat object to AnnData |
-| `liana_metalinks_lr_resource.csv` | Metalinks ligand-receptor resource exported from Sigma-NicheNet prior |
-| `liana_vicari.ipynb` | Main Python notebook for LIANA+ analysis |
-| `liana_results.csv` | Earlier standard LIANA+ ligand-receptor results |
-| `results_liana_metabolite/` | Outputs from the LIANA+ metabolite-prior workflow |
-| `visualizations.Rmd` | Earlier R/CCPlotR visualizations |
+| `V11L12-109_merged.h5ad` | Main input file for the LIANA+ metabolite-prior analysis in AnnData format. |
+| `V11L12-109_merged.h5Seurat` | Intermediate Seurat-format object used to generate the `.h5ad` file. |
+| `seurat_to_anndata.R` | Script used to convert the Seurat object to AnnData format. |
+| `liana_data_check.Rmd` | R notebook used to inspect the available Metalinks/Sigma-NicheNet prior files and confirm that Dopamine and L-Dopa were present in the LR resource. |
+| `metalinksdb.db` | Local Metalinks database file used as part of the metabolite-resource inspection/preparation workflow. |
+| `liana_metalinks_lr_resource.csv` | Metalinks metabolite-receptor resource exported from the Sigma-NicheNet LR network and used as the LIANA+ metabolite-receptor prior. |
+| `liana_vicari_metabolite.ipynb` | Main Python notebook for the final LIANA+ metabolite-prior analysis. |
+| `results_liana_metabolite/` | Final output folder containing metabolite-prior LIANA+ result tables and thesis figures. |
 
 ### Conda environment
 ```bash
