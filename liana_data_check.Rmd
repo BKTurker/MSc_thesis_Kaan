@@ -1,0 +1,24 @@
+---
+title: "liana_data_check"
+author: "Burak Kaan TURKER"
+date: "2026-04-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Step 1: export Sigma-NicheNet LR resource from R
+
+```{r}
+lr_network <- readRDS("./data/lr_network_metalinks_mouseNNv2.rds")
+
+lr_resource <- lr_network[, c("from", "to")]
+colnames(lr_resource) <- c("ligand", "receptor")
+
+lr_resource <- unique(lr_resource)
+
+write.csv(lr_resource, "liana_metalinks_lr_resource.csv", row.names = FALSE)
+```
+
