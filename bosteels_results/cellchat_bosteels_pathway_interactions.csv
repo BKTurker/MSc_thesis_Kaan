@@ -1,0 +1,91 @@
+"source","target","pathway_name","prob","pval"
+"Early immature cDC1s","Early immature cDC1s","CypA",0.183424931168024,0
+"Early immature cDC1s","Early mature cDC1s","2-AG",0.000510324212262386,0
+"Early immature cDC1s","Early mature cDC1s","Histamine",0.000139490584491015,0.01
+"Early immature cDC1s","Early mature cDC1s","Prostaglandin",0.0198520150354807,0
+"Early immature cDC1s","Late immature cDC1s","2-AG",0.000397248010424415,0.03
+"Early immature cDC1s","Late immature cDC1s","CysLTs",1.59523528327704e-06,0
+"Early immature cDC1s","Late immature cDC1s","Prostaglandin",9.54461916584294e-05,0
+"Early immature cDC1s","Late mature cDC1s","2-AG",2.52765488565517e-05,0.01
+"Early immature cDC1s","Late mature cDC1s","Cholesterol",3.98465268783444e-05,0.00333333333333333
+"Early immature cDC1s","Late mature cDC1s","OPIOID",2.38822735713215e-05,0
+"Early immature cDC1s","Late mature cDC1s","Prostaglandin",0.0519627012789592,0
+"Early immature cDC1s","Proliferating cDC1s","CypA",0.199169124425574,0
+"Early immature cDC1s","Proliferating cDC1s","Prostaglandin",0.00182543224561503,0
+"Early immature cDC1s","pre-cDC1s","CysLTs",0.000668634469678641,0
+"Early mature cDC1s","Early mature cDC1s","2-AG",0.000493115943180845,0
+"Early mature cDC1s","Early mature cDC1s","Histamine",0.000217094377032386,0
+"Early mature cDC1s","Early mature cDC1s","Prostaglandin",0.0178184249872717,0.01
+"Early mature cDC1s","Late immature cDC1s","CysLTs",8.94155933450839e-07,0
+"Early mature cDC1s","Late mature cDC1s","2-AG",2.4423817182695e-05,0.01
+"Early mature cDC1s","Late mature cDC1s","Cholesterol",3.57599974237637e-05,0.00666666666666667
+"Early mature cDC1s","Late mature cDC1s","Prostaglandin",0.0494637549376749,0
+"Early mature cDC1s","Proliferating cDC1s","CypA",0.185406969851785,0
+"Early mature cDC1s","Proliferating cDC1s","Histamine",0.000112615562252654,0.03
+"Early mature cDC1s","Proliferating cDC1s","Prostaglandin",0.00173573078966964,0.02
+"Early mature cDC1s","pre-cDC1s","CysLTs",0.000460916782080194,0
+"Late immature cDC1s","Early immature cDC1s","CysLTs",9.16504430728737e-05,0
+"Late immature cDC1s","Early immature cDC1s","Histamine",0.000102530653468591,0.03
+"Late immature cDC1s","Early mature cDC1s","2-AG",0.000670599016457608,0
+"Late immature cDC1s","Early mature cDC1s","DHEAS",0.000455948791002152,0.015
+"Late immature cDC1s","Early mature cDC1s","Histamine",0.000269033138759271,0
+"Late immature cDC1s","Late immature cDC1s","2-AG",0.000522028123228736,0
+"Late immature cDC1s","Late immature cDC1s","CysLTs",4.60896071573121e-06,0
+"Late immature cDC1s","Late immature cDC1s","DHEAS",0.000310904977688425,0.02
+"Late immature cDC1s","Late immature cDC1s","Histamine",0.000102120216291087,0.01
+"Late immature cDC1s","Late mature cDC1s","2-AG",3.32200829858633e-05,0
+"Late immature cDC1s","Late mature cDC1s","Cholesterol",4.33964744984793e-05,0.00666666666666667
+"Late immature cDC1s","Late mature cDC1s","Prostaglandin",0.0454657235802841,0
+"Late immature cDC1s","Proliferating cDC1s","CypA",0.177894608731037,0
+"Late immature cDC1s","Proliferating cDC1s","CysLTs",0.000102923577200473,0
+"Late immature cDC1s","Proliferating cDC1s","DHEAS",0.000207723964497657,0
+"Late immature cDC1s","Proliferating cDC1s","Histamine",0.000139561770767956,0
+"Late immature cDC1s","Proliferating cDC1s","Prostaglandin",0.00151340609470928,0.02
+"Late immature cDC1s","pre-cDC1s","CysLTs",0.000629289177514429,0
+"Late immature cDC1s","pre-cDC1s","Histamine",0.000158618451652967,0
+"Late mature cDC1s","Late mature cDC1s","2-AG",1.09409703763862e-05,0.02
+"Late mature cDC1s","Late mature cDC1s","Cholesterol",1.86259866314917e-05,0.01
+"Late mature cDC1s","Late mature cDC1s","Prostaglandin",0.0346565629569598,0
+"Late mature cDC1s","Proliferating cDC1s","CypA",0.176839978439814,0
+"Late mature cDC1s","pre-cDC1s","CysLTs",0.000246622826825621,0
+"Proliferating cDC1s","Early immature cDC1s","CypA",0.204604143281233,0
+"Proliferating cDC1s","Early immature cDC1s","Desmosterol",0.00174500219252804,0
+"Proliferating cDC1s","Early immature cDC1s","Prostaglandin",0.0205176236613233,0
+"Proliferating cDC1s","Early mature cDC1s","2-AG",0.000761204235337173,0
+"Proliferating cDC1s","Early mature cDC1s","CypA",0.18754436929416,0
+"Proliferating cDC1s","Early mature cDC1s","DHEAS",0.000387765818038439,0.025
+"Proliferating cDC1s","Early mature cDC1s","Desmosterol",0.00184714144945355,0
+"Proliferating cDC1s","Early mature cDC1s","Histamine",0.000202699008723791,0
+"Proliferating cDC1s","Early mature cDC1s","Prostaglandin",0.0291135117489668,0
+"Proliferating cDC1s","Late immature cDC1s","2-AG",0.000592571701943746,0
+"Proliferating cDC1s","Late immature cDC1s","CypA",0.180790851228277,0
+"Proliferating cDC1s","Late immature cDC1s","CysLTs",1.47424683094155e-06,0
+"Proliferating cDC1s","Late immature cDC1s","DHEAS",0.000121318111511574,0
+"Proliferating cDC1s","Late immature cDC1s","Desmosterol",0.00151749802795881,0
+"Proliferating cDC1s","Late immature cDC1s","Prostaglandin",0.0229776091579794,0
+"Proliferating cDC1s","Late mature cDC1s","2-AG",3.77117272092137e-05,0
+"Proliferating cDC1s","Late mature cDC1s","Cholesterol",3.84106668068769e-05,0.00333333333333333
+"Proliferating cDC1s","Late mature cDC1s","Desmosterol",0.00171511982219007,0
+"Proliferating cDC1s","Late mature cDC1s","OPIOID",7.67726707084374e-05,0
+"Proliferating cDC1s","Late mature cDC1s","Prostaglandin",0.0751547668305735,0
+"Proliferating cDC1s","Proliferating cDC1s","CypA",0.221672743325565,0
+"Proliferating cDC1s","Proliferating cDC1s","Desmosterol",0.00182246664791475,0
+"Proliferating cDC1s","Proliferating cDC1s","Prostaglandin",0.00269832678369203,0
+"Proliferating cDC1s","pre-cDC1s","12oxoLTB4",3.65009860271672e-05,0
+"Proliferating cDC1s","pre-cDC1s","CypA",0.18665652136624,0
+"Proliferating cDC1s","pre-cDC1s","CysLTs",0.00117645356583456,0.01
+"Proliferating cDC1s","pre-cDC1s","Desmosterol",0.00150809507550556,0
+"Proliferating cDC1s","pre-cDC1s","Prostaglandin",0.0187722369245147,0.005
+"pre-cDC1s","Early immature cDC1s","CypA",0.182950743652533,0
+"pre-cDC1s","Early immature cDC1s","CysLTs",8.7000808533176e-05,0.02
+"pre-cDC1s","Early mature cDC1s","DHEAS",0.000242587001336108,0.02
+"pre-cDC1s","Early mature cDC1s","Desmosterol",0.00137273457689732,0.04
+"pre-cDC1s","Late immature cDC1s","CysLTs",4.3751183791467e-06,0
+"pre-cDC1s","Late immature cDC1s","DHEAS",0.000113849190778146,0.03
+"pre-cDC1s","Late mature cDC1s","2-AG",1.29337546077883e-05,0.01
+"pre-cDC1s","Late mature cDC1s","Cholesterol",2.88175119099287e-05,0.00333333333333333
+"pre-cDC1s","Late mature cDC1s","Prostaglandin",0.0460626950536889,0
+"pre-cDC1s","Proliferating cDC1s","CypA",0.198664137533572,0
+"pre-cDC1s","Proliferating cDC1s","CysLTs",9.7702086918068e-05,0
+"pre-cDC1s","Proliferating cDC1s","Prostaglandin",0.00151812680560421,0.01
+"pre-cDC1s","pre-cDC1s","CysLTs",0.000780118313325693,0

@@ -1,17 +1,26 @@
 ---
-title: "cellchat_bosteels"
+title: "CellChat analysis of the Bosteels dataset: non-protein signaling"
 author: "Burak Kaan TURKER"
-date: "2025-03-17"
-output: html_document
+date: "2026-06-10"
+output:
+  html_document: default
+  pdf_document: default
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE, warning = TRUE, message = TRUE)
 ```
 
 # Set global options and memory limit
 ```{r}
-options(future.globals.maxSize = 5 * 1024^3) # Memory limit to 5 GB
+# Memory limit for future parallel processing
+options(future.globals.maxSize = 5 * 1024^3)
+
+# Fixed seed for reproducibility
+set.seed(1234)
+
+# Parallel processing for CellChat steps that support future
+future::plan("multisession", workers = 4)
 ```
 
 # Load libraries
@@ -23,146 +32,315 @@ library(ggplot2)
 library(dplyr)
 ```
 
-# Load bosteels
+# Load and inspect the Bosteels Seurat object
 ```{r}
+# Loading the preprocessed Seurat object used in the thesis
 bosteels_data <- readRDS("GSE228544_seuratObj_paper_dietSAM2and3_WT_subset_2023.rds")
-bosteels_data <- UpdateSeuratObject(bosteels_data) # To ensure compatibility
+
+# Updating the object structure for compatibility with the installed Seurat version
+bosteels_data <- UpdateSeuratObject(bosteels_data)
+
+# Object summary
 print(bosteels_data)
 ```
 
-# Assign cell type labels
+# Setting cDC1 maturation labels
 ```{r}
+# Using the final Bosteels annotation as the active identity
 Idents(bosteels_data) <- bosteels_data@meta.data$final_annotation2021
-unique(Idents(bosteels_data)) # All annotated cell types
+
+# cDC1 maturation states included in this subset
+unique(Idents(bosteels_data))
 ```
 
-# Create CellChat using metabolites only
+# Creating CellChat object
 ```{r}
-# Normalized gene expression data
-data.input <- GetAssayData(bosteels_data, slot = "data", assay = "SCT")
+# Extracting SCT-normalized expression matrix.
+# LayerData is used instead of GetAssayData(slot = "data") for Seurat v5 compatibility
+data.input <- LayerData(bosteels_data, assay = "SCT", layer = "data")
 
-# Extract metadata
+# Extracting metadata
 meta <- bosteels_data@meta.data
 
-# Cell type labels as factors
+# Adding the cell group labels used by CellChat
 meta$labels <- factor(meta$final_annotation2021)
 
-# Create a CellChat object
-cellchat <- createCellChat(object = data.input, meta = meta, group.by = "labels")
+# Creating CellChat object using cDC1 maturation states as groups
+cellchat <- createCellChat(
+  object = data.input,
+  meta = meta,
+  group.by = "labels"
+)
 
 print(cellchat)
 ```
 
-# CellChat database that is set to metabolite-mediated signaling
+# Selecting CellChatDB non-protein signaling subset
 ```{r}
+# Loading mouse CellChatDB
 CellChatDB <- CellChatDB.mouse
-CellChatDB.metabolites <- subsetDB(CellChatDB, search = "Non-protein Signaling", key = "annotation")
+
+# Restricting the database to non-protein signaling
+# This includes metabolite, lipid, steroid, neurotransmitter, and related small-molecule pathways.
+CellChatDB.metabolites <- subsetDB(
+  CellChatDB,
+  search = "Non-protein Signaling",
+  key = "annotation"
+)
+
+# Assigning the restricted database to the CellChat object
 cellchat@DB <- CellChatDB.metabolites
 ```
 
-# CellChat preprocessing pipeline
+# Running CellChat preprocessing and communication inference
 ```{r}
-# Subset to signaling genes
+# Only the genes that are relevant to the selected signaling database
 cellchat <- subsetData(cellchat)
 
-# Parallel processing
-future::plan("multisession", workers = 4)
+# Identifying overexpressed signaling genes in at least one cell group
+# do.fast = FALSE was used for compatibility and reproducibility
+cellchat <- identifyOverExpressedGenes(cellchat, do.fast = FALSE)
 
-# Relevant genes and interactions
-cellchat <- identifyOverExpressedGenes(cellchat)
+# Identifying overexpressed ligand-receptor interactions
 cellchat <- identifyOverExpressedInteractions(cellchat)
 
-# Communication probabilities
-cellchat <- computeCommunProb(cellchat, type = "truncatedMean", trim = 0.01)
+# Computing communication probabilities
+cellchat <- computeCommunProb(
+  cellchat,
+  type = "truncatedMean",
+  trim = 0.01
+)
+
+# Removing interactions involving groups with too few cells
 cellchat <- filterCommunication(cellchat, min.cells = 10)
+
+# Aggregating ligand-receptor probabilities to pathway-level probabilities
 cellchat <- computeCommunProbPathway(cellchat)
+
+# Aggregating the full cell-cell communication network
 cellchat <- aggregateNet(cellchat)
 ```
 
-# General visualization
+# General CellChat visualization
 ```{r}
-# Circle plot of all signaling pathways
-netVisual_circle(cellchat@net$count, weight.scale = TRUE, label.edge = FALSE,
-                 title.name = "Metabolite-Mediated Interactions")
+# Circle plot of the number of inferred interactions between cDC1 states
+netVisual_circle(
+  cellchat@net$count,
+  weight.scale = TRUE,
+  label.edge = FALSE,
+  title.name = "Metabolite-mediated interactions"
+)
 
-# Heatmap of communication count
-netVisual_heatmap(cellchat, measure = "count", color.heatmap = "Purples")
+# Heatmap of interaction counts between sender and receiver groups
+netVisual_heatmap(
+  cellchat,
+  measure = "count",
+  color.heatmap = "Purples"
+)
 ```
 
+
+# Inferred non-protein pathways
+```{r}
+# Listing non-protein pathways that survived CellChat inference.
+cellchat@netP$pathways
+```
 
 # Cholesterol-mediated communication
 ```{r}
-# Look at pathway names to confirm "Cholesterol" is included
-cellchat@netP$pathways
-
-# Visualize cholesterol pathway interactions
-netVisual_aggregate(cellchat, signaling = "Cholesterol", layout = "circle")
+# Visualizing the inferred cholesterol pathway
+# To confirm that cholesterol is retained as a CellChat non-protein pathway
+netVisual_aggregate(
+  cellchat,
+  signaling = "Cholesterol",
+  layout = "circle"
+)
 ```
 
-# Ligand-receptor pairs for cholesterol
+# Cholesterol pathway entries in CellChatDB
 ```{r}
-chol_db <- subset(CellChatDB.metabolites$interaction, pathway_name == "Cholesterol")
+# Extracting all cholesterol pathway entries from CellChatDB.mouse Non-protein Signaling
+chol_db <- subset(
+  CellChatDB.metabolites$interaction,
+  pathway_name == "Cholesterol"
+)
+
+# Displaying the first cholesterol pathway entries.
 head(chol_db[, c("ligand", "receptor", "interaction_name")])
 ```
 
-# Gene-level expression of cholesterol components
+# Diagnostic: where cholesterol genes are retained or lost
 ```{r}
-# Ligand and receptor gene names
+# Extracting ligand-side proxy entries and receptor-side genes from the CellChatDB cholesterol pathway
 ligands <- unique(chol_db$ligand)
 receptors <- unique(unlist(strsplit(chol_db$receptor, ",\\s*")))
 chol_genes <- unique(c(ligands, receptors))
 
-# To see which ones are present in Seurat object
-present_genes <- chol_genes[chol_genes %in% rownames(bosteels_data)]
+# Checking which cholesterol pathway components are present in the Seurat object
+chol_genes_present <- chol_genes[chol_genes %in% rownames(bosteels_data)]
 
-# DotPlot based on cell types
-DotPlot(bosteels_data, features = present_genes, group.by = "final_annotation2021") + 
-  RotatedAxis() + ggtitle("Cholesterol Pathway Gene Expression")
+# Checking which present genes are retained in the CellChat signaling matrix
+chol_genes_signaling <- chol_genes_present[
+  chol_genes_present %in% rownames(cellchat@data.signaling)
+]
 
-# Violin plot for gene expression across cell types as alternative
-VlnPlot(bosteels_data, features = present_genes, group.by = "final_annotation2021", pt.size = 0)
+# Checking which cholesterol pathway genes are retained as overexpressed by CellChat
+all_overexpressed <- unique(unlist(cellchat@var.features))
+chol_genes_overexpressed <- chol_genes_signaling[
+  chol_genes_signaling %in% all_overexpressed
+]
+
+# How many cholesterol pathway components remain at each step
+cholesterol_filtering_summary <- data.frame(
+  step = c(
+    "In CellChatDB cholesterol pathway",
+    "Present in Seurat object",
+    "Retained in CellChat signaling matrix",
+    "Retained as overexpressed by CellChat"
+  ),
+  n_genes = c(
+    length(chol_genes),
+    length(chol_genes_present),
+    length(chol_genes_signaling),
+    length(chol_genes_overexpressed)
+  )
+)
+
+cholesterol_filtering_summary
 ```
 
-# Ranking of signaling pathways
+# Diagnostic: which cholesterol genes survive
 ```{r}
-df.rank <- rankNet(cellchat, mode = "single", measure = "weight", return.data = TRUE)
+# Exact cholesterol pathway components retained at each step
+list(
+  cholesterol_db_genes = chol_genes,
+  present_in_seurat = chol_genes_present,
+  retained_in_signaling_matrix = chol_genes_signaling,
+  retained_as_overexpressed = chol_genes_overexpressed
+)
+```
+
+# Expression of CellChat-matched cholesterol pathway genes
+```{r}
+# Dot plot of CellChat-matched cholesterol pathway genes present in the Seurat object
+DotPlot(
+  bosteels_data,
+  features = chol_genes_present,
+  group.by = "final_annotation2021"
+) +
+  RotatedAxis() +
+  ggtitle("CellChat-matched cholesterol pathway gene expression")
+```
+
+```{r}
+# Violin plot as an alternative view of expression across cDC1 states.
+VlnPlot(
+  bosteels_data,
+  features = chol_genes_present,
+  group.by = "final_annotation2021",
+  pt.size = 0
+)
+```
+
+# Ranking non-protein signaling pathways by information flow
+```{r}
+# Information flow is the sum of significant communication probabilities for each pathway
+df.rank <- rankNet(
+  cellchat,
+  mode = "single",
+  measure = "weight",
+  return.data = TRUE
+)
+
+# Displaying the ranked pathway contribution table and ggplot object
 head(df.rank)
+
+# Extracting only the pathway contribution table for easier inspection/export
+df.rank.table <- df.rank$signaling.contribution
+df.rank.table
 ```
 
-# Signaling roles of cell types
+# Signaling roles of cDC1 maturation states
 ```{r}
-# Compute centrality metrics for each cell type
+# Computing centrality metrics for the inferred weighted communication network
 cellchat <- netAnalysis_computeCentrality(cellchat)
 
-# Heatmap of outgoing signals
-netAnalysis_signalingRole_heatmap(cellchat, pattern = "outgoing")
+# Heatmap of outgoing signaling patterns by pathway and cell group
+netAnalysis_signalingRole_heatmap(
+  cellchat,
+  pattern = "outgoing"
+)
 
-# Scatter plot for sender and receiver roles
+# Scatter plot of global sender and receiver roles
 netAnalysis_signalingRole_scatter(cellchat)
 ```
 
-# Detailed communication data
+# Detailed communication tables
 ```{r}
-# Full interactions
+# Ligand-receptor level communication table
 df.full <- subsetCommunication(cellchat, slot.name = "net")
 
-# Only metabolites
+# Pathway-level communication table
 df.metabolite <- subsetCommunication(cellchat, slot.name = "netP")
 
-# Only cholesterol interactions
-df.chol <- df.full[grep("Cholesterol", df.full$pathway_name, ignore.case = TRUE), ]
+# Cholesterol-specific ligand-receptor communication table
+df.chol <- df.full[
+  grep("Cholesterol", df.full$pathway_name, ignore.case = TRUE),
+]
+
+# All retained cholesterol-associated CellChat edges
 print(df.chol)
 ```
 
-# Some additional signaling pathways
+# Summary of retained cholesterol interactions
 ```{r}
-netVisual_aggregate(cellchat, signaling = "2-AG", layout = "circle")
-netVisual_aggregate(cellchat, signaling = "Prostaglandin", layout = "circle")
+# Number of significant cholesterol-associated edges
+nrow(df.chol)
+
+# Unique cholesterol ligand-receptor proxy interactions
+unique(df.chol$interaction_name_2)
+
+# Number of cholesterol edges contributed by each sender
+table(df.chol$source)
+
+# Number of cholesterol edges targeting each receiver
+table(df.chol$target)
+```
+
+# Additional pathways visualizations
+```{r}
+# Visualizing additional non-protein signaling pathways for comparison
+netVisual_aggregate(
+  cellchat,
+  signaling = "2-AG",
+  layout = "circle"
+)
+
+netVisual_aggregate(
+  cellchat,
+  signaling = "Prostaglandin",
+  layout = "circle"
+)
 ```
 
 # Database reference
 ```{r}
-showDatabaseCategory(CellChatDB) # All available non-protein pathway categories
+# CellChatDB category composition
+# This confirms that Non-protein Signaling is one of the database categories
+showDatabaseCategory(CellChatDB)
+```
+
+# Outputs
+```{r}
+# Final CellChat object for reproducibility
+saveRDS(cellchat, file = "cellchat_bosteels_nonprotein_final.rds")
+
+# Key output tables
+write.csv(df.rank.table, file = "cellchat_bosteels_pathway_information_flow.csv", row.names = FALSE)
+write.csv(df.full, file = "cellchat_bosteels_lr_interactions.csv", row.names = FALSE)
+write.csv(df.metabolite, file = "cellchat_bosteels_pathway_interactions.csv", row.names = FALSE)
+write.csv(df.chol, file = "cellchat_bosteels_cholesterol_interactions.csv", row.names = FALSE)
+write.csv(cholesterol_filtering_summary, file = "cellchat_bosteels_cholesterol_filtering_summary.csv", row.names = FALSE)
 ```
 
 

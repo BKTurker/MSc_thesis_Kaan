@@ -1,0 +1,399 @@
+---
+title: "CellChat: Non-protein signaling in intact vs lesioned striatum"
+author: "Burak Kaan TURKER"
+date: "2026-06-10"
+output: html_document
+---
+
+# Aim
+
+This workflow applies CellChat to the Vicari striatal spatial transcriptomics dataset.The analysis focuses on non-protein signaling pathways in intact and 6-OHDA-lesioned striatum. The main benchmark question is whether CellChat prioritizes dopamine-associated signaling, and if not, which neural non-protein pathways are prioritized instead.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+# Load libraries and configure computation
+```{r}
+library(CellChat)
+library(Seurat)
+library(patchwork)
+library(ggplot2)
+library(dplyr)
+library(future)
+
+# Sequential mode is used for stability
+plan(sequential)
+
+# Increasing maximum allowed object size for CellChat computations
+options(future.globals.maxSize = 5 * 1024^3)
+```
+
+# Load and prepare Vicari dataset
+```{r}
+# RDS file contains multiple Seurat objects corresponding to spatial samples
+vicari_data <- readRDS("V11L12-109.rds")
+
+# Some Visium image objects were generated with an older Seurat/SeuratObject version
+# In newer Seurat versions, VisiumV1 objects require a "misc" slot
+# This block updates the objects and adds an empty misc slot if it is missing
+vicari_data <- lapply(vicari_data, function(obj) {
+  obj <- UpdateSeuratObject(obj)
+  
+  for (img in names(obj@images)) {
+    if (!"misc" %in% slotNames(obj@images[[img]])) {
+      obj@images[[img]]@misc <- list()
+    }
+  }
+  
+  return(obj)
+})
+
+# Merging all spatial samples into one Seurat object
+vicari_merged <- merge(
+  vicari_data[[1]],
+  y = vicari_data[2:length(vicari_data)],
+  add.cell.ids = names(vicari_data)
+)
+
+# Merged object
+print(vicari_merged)
+```
+
+# Subsetting to striatum and splitting by lesion status
+```{r}
+# Retaining only spots annotated as striatum
+vicari_striatum <- subset(vicari_merged, subset = region == "striatum")
+
+# Checking the number of spots in each condition
+table(vicari_striatum@meta.data$lesion)
+
+# Splitting the striatum into intact and 6-OHDA-lesioned hemispheres
+# CellChat is run separately on these two conditions
+vicari_intact <- subset(vicari_striatum, subset = lesion == "intact")
+vicari_lesioned <- subset(vicari_striatum, subset = lesion == "lesioned")
+```
+
+# Defining the CellChat non-protein signaling database
+```{r}
+# Restricting CellChatDB.mouse to the "Non-protein Signaling" category
+CellChatDB.nonprotein <- subsetDB(
+  CellChatDB.mouse,
+  search = "Non-protein Signaling",
+  key = "annotation"
+)
+
+# Inspecting the pathway names available in the restricted database
+nonprotein_pathways <- sort(unique(CellChatDB.nonprotein$interaction$pathway_name))
+print(nonprotein_pathways)
+
+# Checking whether dopamine-related terms are present in the selected CellChat database.
+# This only tests database availability, not whether dopamine survives CellChat filtering
+dopamine_in_db_pathways <- grep(
+  "dopamine|dopa|drd",
+  nonprotein_pathways,
+  ignore.case = TRUE,
+  value = TRUE
+)
+
+dopamine_in_db_interactions <- grep(
+  "dopamine|dopa|drd",
+  CellChatDB.nonprotein$interaction$interaction_name,
+  ignore.case = TRUE,
+  value = TRUE
+)
+
+print(dopamine_in_db_pathways)
+print(dopamine_in_db_interactions)
+```
+
+# Helper function to run CellChat on one condition
+```{r}
+run_cellchat_nonprotein <- function(seurat_obj, db_use, min_cells = 10) {
+  
+  # Using existing Seurat clusters as CellChat groups
+  # Cluster labels are numeric because the Vicari benchmark here focuses on
+  # pathway recovery rather than biological annotation of each cluster
+  meta <- seurat_obj@meta.data
+  meta$labels <- factor(paste0("Cluster_", meta$seurat_clusters))
+  
+  # Extracting the normalized SCT expression matrix
+  # For Seurat v5, layer = "data" is used
+  data.input <- GetAssayData(seurat_obj, assay = "SCT", layer = "data")
+  
+  # Creating the CellChat object
+  cellchat <- createCellChat(
+    object = data.input,
+    meta = meta,
+    group.by = "labels"
+  )
+  
+  # Assigning the same non-protein signaling database to both conditions
+  # Essential for valid intact vs lesioned comparison
+  cellchat@DB <- db_use
+  
+  # Keeping only genes involved in the selected CellChat database
+  cellchat <- subsetData(cellchat)
+  
+  # Identifying genes and ligand-receptor pairs enriched in at least one group
+  # do.fast = FALSE avoids requiring the presto package
+  cellchat <- identifyOverExpressedGenes(cellchat, do.fast = FALSE)
+  cellchat <- identifyOverExpressedInteractions(cellchat)
+  
+  # Inferring communication probabilities
+  # truncatedMean with a low trim value is less strict than triMean and helps retain
+  # sparse non-protein signaling signals
+  cellchat <- computeCommunProb(
+    cellchat,
+    type = "truncatedMean",
+    trim = 0.01
+  )
+  
+  # Removing interactions involving very small groups
+  cellchat <- filterCommunication(cellchat, min.cells = min_cells)
+  
+  # Aggregating ligand-receptor level probabilities to pathway-level probabilities
+  cellchat <- computeCommunProbPathway(cellchat)
+  cellchat <- aggregateNet(cellchat)
+  
+  return(cellchat)
+}
+```
+
+# Run CellChat separately on intact and lesioned striatum
+```{r}
+cellchat_intact <- run_cellchat_nonprotein(
+  seurat_obj = vicari_intact,
+  db_use = CellChatDB.nonprotein,
+  min_cells = 10
+)
+
+cellchat_lesioned <- run_cellchat_nonprotein(
+  seurat_obj = vicari_lesioned,
+  db_use = CellChatDB.nonprotein,
+  min_cells = 10
+)
+```
+
+# Inspecting recovered pathways after CellChat filtering
+```{r}
+# Pathways retained after CellChat overexpression,
+# communication probability and pathway-level filtering
+pathways_intact <- cellchat_intact@netP$pathways
+pathways_lesioned <- cellchat_lesioned@netP$pathways
+
+print(pathways_intact)
+print(pathways_lesioned)
+
+# Checking whether dopamine-related pathways survived filtering
+dopamine_intact <- grep(
+  "dopamine|dopa|drd|serotonin",
+  pathways_intact,
+  ignore.case = TRUE,
+  value = TRUE
+)
+
+dopamine_lesioned <- grep(
+  "dopamine|dopa|drd|serotonin",
+  pathways_lesioned,
+  ignore.case = TRUE,
+  value = TRUE
+)
+
+print(dopamine_intact)
+print(dopamine_lesioned)
+```
+
+# Ranking pathways by information flow
+```{r}
+# rankNet(return.data = TRUE) returns a list containing:
+# 1) signaling.contribution: pathway-level information flow table
+# 2) gg.obj: CellChat's default ggplot object
+
+# Information flow is used here as the CellChat pathway-level prioritization score
+df.rank.intact <- rankNet(
+  cellchat_intact,
+  mode = "single",
+  measure = "weight",
+  return.data = TRUE
+)
+
+df.rank.lesioned <- rankNet(
+  cellchat_lesioned,
+  mode = "single",
+  measure = "weight",
+  return.data = TRUE
+)
+
+# Extracting the pathway-level information flow tables
+df.rank.intact.df <- df.rank.intact$signaling.contribution
+df.rank.lesioned.df <- df.rank.lesioned$signaling.contribution
+
+head(df.rank.intact.df)
+head(df.rank.lesioned.df)
+```
+
+# Pathway-level information flow figure
+```{r}
+# This plot is the main CellChat result for the Vicari benchmark
+# It shows which non-protein signaling pathways CellChat prioritizes in
+# intact and lesioned striatum
+
+plot_information_flow <- function(df_rank, condition_name, top_n = 40) {
+  
+  df_plot <- df_rank %>%
+    arrange(desc(contribution)) %>%
+    slice_head(n = top_n) %>%
+    mutate(name = factor(name, levels = rev(name)))
+  
+  ggplot(df_plot, aes(x = contribution, y = name)) +
+    geom_col(fill = "grey35") +
+    labs(
+      title = condition_name,
+      x = "Information flow",
+      y = NULL
+    ) +
+    theme_classic(base_size = 12) +
+    theme(
+      plot.title = element_text(face = "bold", hjust = 0.5),
+      axis.text.y = element_text(size = 9),
+      axis.text.x = element_text(size = 10)
+    )
+}
+
+p_intact <- plot_information_flow(
+  df_rank = df.rank.intact.df,
+  condition_name = "Intact striatum",
+  top_n = 40
+)
+
+p_lesioned <- plot_information_flow(
+  df_rank = df.rank.lesioned.df,
+  condition_name = "6-OHDA-lesioned striatum",
+  top_n = 40
+)
+
+p_information_flow <- p_intact + p_lesioned +
+  patchwork::plot_annotation(
+    title = "CellChat pathway-level information flow in intact and lesioned striatum"
+  )
+
+p_information_flow
+```
+
+```{r}
+ggsave(
+  filename = "cellchat_vicari_information_flow_intact_vs_lesioned.png",
+  plot = p_information_flow,
+  width = 12,
+  height = 6,
+  dpi = 300
+)
+```
+
+# Exporting pathway rankings for downstream comparison
+```{r}
+# Exporting the full CellChat pathway ranking table for comparison with SigmaNicheNet
+# and other CCC tools
+top_pathways_intact <- df.rank.intact.df %>%
+  arrange(desc(contribution)) %>%
+  mutate(condition = "intact") %>%
+  select(condition, pathway = name, contribution, contribution.scaled)
+
+top_pathways_lesioned <- df.rank.lesioned.df %>%
+  arrange(desc(contribution)) %>%
+  mutate(condition = "lesioned") %>%
+  select(condition, pathway = name, contribution, contribution.scaled)
+
+cellchat_pathway_information_flow <- bind_rows(
+  top_pathways_intact,
+  top_pathways_lesioned
+)
+
+write.csv(
+  cellchat_pathway_information_flow,
+  file = "cellchat_vicari_nonprotein_pathway_information_flow.csv",
+  row.names = FALSE
+)
+
+head(cellchat_pathway_information_flow)
+
+# Explicitly extracting monoamine/dopamine-related rows.
+
+# SerotoninDopamin in intact striatum: contribution 0.151
+# Dopamine in lesioned striatum: contribution 0.039
+cellchat_pathway_information_flow %>%
+  filter(grepl("dopamine|dopa|serotonin", pathway, ignore.case = TRUE))
+```
+
+# Contextual check: dopamine gene expression
+```{r}
+# This is not a CellChat-specific output
+# It is included as expression-level context for the Vicari benchmark
+# The selected genes represent dopamine synthesis, transport and receptor sensing:
+# Th: tyrosine hydroxylase, dopamine synthesis
+# Slc6a3: dopamine transporter
+# Drd1, Drd2, Drd5: dopamine receptors
+dopamine_genes <- c("Th", "Slc6a3", "Drd1", "Drd2", "Drd5")
+
+# Keeping only genes that are present in the object
+dopamine_genes <- dopamine_genes[dopamine_genes %in% rownames(vicari_striatum)]
+
+# Combining cluster and lesion status to show whether expression differs
+# between intact and lesioned spots within each cluster
+vicari_striatum$cluster_lesion <- paste0(
+  "Cluster_",
+  vicari_striatum$seurat_clusters,
+  "_",
+  vicari_striatum$lesion
+)
+
+p_dopamine_context <- DotPlot(
+  vicari_striatum,
+  features = dopamine_genes,
+  group.by = "cluster_lesion"
+) +
+  RotatedAxis() +
+  labs(
+    title = "Dopaminergic gene expression across clusters and lesion status",
+    x = "Gene",
+    y = "Cluster and lesion status"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+
+p_dopamine_context
+```
+
+```{r}
+ggsave(
+  filename = "vicari_dopamine_gene_expression_context_dotplot.png",
+  plot = p_dopamine_context,
+  width = 9,
+  height = 7,
+  dpi = 300
+)
+```
+
+# Savng CellChat objects
+```{r}
+# Condition-specific CellChat objects and a combined list for later reuse
+saveRDS(
+  cellchat_intact,
+  file = "cellchat_vicari_intact_nonprotein.rds"
+)
+
+saveRDS(
+  cellchat_lesioned,
+  file = "cellchat_vicari_lesioned_nonprotein.rds"
+)
+
+saveRDS(
+  list(intact = cellchat_intact, lesioned = cellchat_lesioned),
+  file = "cellchat_vicari_nonprotein_object_list.rds"
+)
+```
+
