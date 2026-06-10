@@ -18,9 +18,9 @@ The project evaluates SigmaNicheNet for metabolite-mediated cell-cell communicat
 | `CellphoneDB` | CellPhoneDB v5 analysis for the Bosteels dataset, including gene identifier conversion and small-molecule filtering |
 | `LIANA+` | LIANA+ metabolite-mediated communication analysis for the Vicari dataset |
 | `NeuronChat` | NeuronChat analysis for the Vicari dataset, focused on neural communication patterns |
-| `SigmaNicheNet` | SigmaNicheNet analyses for the Bosteels and Vicari benchmark datasets, if applicable |
+| `SigmaNicheNet` | SigmaNicheNet analyses for the Bosteels and Vicari benchmark datasets |
 
-To inspect a specific analysis, switch to the corresponding branch using the branch selector on GitHub.
+To inspect a specific analysis, switch to the corresponding branch in the GitHub branch selector.
 
 ## Notes
 Large input data files are not included in this repository unless explicitly stated. The analyses use processed input objects derived from the original Bosteels et al. and Vicari et al. datasets, as described in the thesis Materials and Methods.
