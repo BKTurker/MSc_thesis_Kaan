@@ -76,10 +76,12 @@ CellChat was useful for exploring broad non-protein and neurotransmitter signali
 ---
 
 ## Files
-- `cellchat_bosteels.Rmd`: CellChat workflow for the Bosteels cholesterol benchmark.
+- `cellchat_bosteels.Rmd`: CellChat workflow for the Bosteels cholesterol/cDC1 maturation benchmark.
 - `cellchat_bosteels.html`: Rendered Bosteels CellChat report.
-- `cellchat_vicari.Rmd`: CellChat workflow for the Vicari dopamine/striatum benchmark.
-- `cellchat_vicari.html`: Rendered Vicari CellChat report.
+- `cellchat_vicari_benchmark.Rmd`: CellChat workflow for the Vicari intact vs. 6-OHDA-lesioned striatum benchmark.
+- `cellchat_vicari_benchmark.html`: Rendered Vicari CellChat report.
+- `bosteels_results/`: Output files generated from the Bosteels CellChat analysis.
+- `vicari_results/`: Output files generated from the Vicari CellChat analysis.
 
 ---
 
