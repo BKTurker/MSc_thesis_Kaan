@@ -24,19 +24,17 @@ Importantly, **cholesterol-associated families were present in the CellPhoneDB a
 | `mouse_to_human.py` | Python script to convert mouse gene symbols to human HGNC symbols using MyGeneInfo / ortholog mapping. |
 | `cpdb_bosteels.ipynb` | Notebook for preparing CellPhoneDB input files and running the main CellPhoneDB workflow. |
 | `step3_degs_cpdb.ipynb` | DEG-aware CellPhoneDB Method 3 notebook. Computes DEGs per cell type with Scanpy and runs `cpdb_degs_analysis_method`. |
-| `degs_metabolite_plots.ipynb` | Notebook for post-processing Method 3 outputs and generating small-molecule-focused plots. |
+| `degs_metabolite_plots.ipynb` | Reads Method-3 outputs, filters CPDB `"Signaling by ..."` annotations to curated small-molecule families, checks cholesterol support, and generates the final small-molecule bar plot, receiver heatmap, edge-count distribution, and network. |
 | `cpdb_output/` | CellPhoneDB outputs from non-DEG runs, where applicable. |
 | `cpdb_output_DEGs/` | CellPhoneDB Method 3 outputs, including `degs_analysis_significant_means...` and `degs_analysis_relevant_interactions...`. |
 | `cpdb_step3_plots/` | Final small-molecule-focused plots generated from Method 3 outputs. |
 
 ## Main outputs
 The final analysis generated the following CellPhoneDB-specific result plots:
-
 | Output | Description |
 |---|---|
-| `top_metabolites_barplot.png` | Small-molecule family ranking by the number of supported cDC1 sender-receiver pairs. |
+| `top_metabolites_barplot.png` | Small-molecule family ranking by the number of supported cDC1 sender-receiver pairs after Method 3 filtering. |
 | `metabolite_network.png` | Small-molecule interaction network across cDC1 maturation states. |
-| `overall_cholesterol_distribution.png` / equivalent histogram output | Distribution of small-molecule family edge counts, showing cholesterol in the zero-count mode. |
 | `metabolite_receiver_heatmap.png` | Mean interaction scores for retained small-molecule families across cDC1 receiver states. |
 
 ## Environment setup
