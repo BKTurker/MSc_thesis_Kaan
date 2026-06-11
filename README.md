@@ -112,6 +112,7 @@ Interpretation: This is not a plotting error. It reflects the fact that NeuronCh
 | File                             | Description                                                |
 |----------------------------------|------------------------------------------------------------|
 | `neuronchat_vicari_benchmark.Rmd`     | Final benchmark-focused NeuronChat pipeline for the Vicari striatum dataset. |
+| `neuronchat_vicari_benchmark.html` | Rendered HTML report generated from the final benchmark pipeline. |
 
 ## Resources
 [NeuronChat github](https://github.com/Wei-BioMath/NeuronChat)
