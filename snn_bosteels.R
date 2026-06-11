@@ -1,3 +1,10 @@
+# SigmaNicheNet analysis: Bosteels cholesterol/cDC1 benchmark
+
+# This script applies a supervisor-provided SigmaNicheNet workflow to the Bosteels et al. cDC1 maturation dataset.
+# It was used in the MSc thesis "SigmaNicheNet: Modeling metabolite-mediated cell-cell communication" to evaluate whether SigmaNicheNet prioritizes cholesterol from the late-mature cDC1 homeostatic maturation signature.
+# The script was not developed as a general SigmaNicheNet package.
+# It is provided here for reproducibility of the thesis analysis.
+
 # 1. Load packages 
 library(nichenetr) # Core of Sigma-NicheNet
 library(tidyverse) # Data manipulation
@@ -16,6 +23,10 @@ data.dir <- "./data" # Folder with network/model files
 seurat.path <- "./NN_test_DC1_chol/GSE228544_seuratObj_paper_dietSAM2and3_WT_subset_2023.rds"
 geneset.path <- "./NN_test_DC1_chol/geneset_homeo_DC1.txt" # File with genes important in cDC1s
 results.dir <- "./results" # Folder to save outputs
+
+if (!dir.exists(results.dir)) {
+  dir.create(results.dir, recursive = TRUE)
+}
 
 # 3. Load data
 seuratObj <- readRDS(seurat.path)
@@ -49,16 +60,47 @@ lr_network_expressed <- lr_network %>%
   filter(to %in% expressed_receptors & from %in% context_ligands) # Ligand-receptor pairs relevant to spleen and expressed
 potential_ligands <- unique(lr_network_expressed$from) # Unique ligands from this filtered network
 
-# 7. Predict ligand activities
+# 7. Predict ligand activities ----
 ligand_activities <- predict_ligand_activities(
   geneset = geneset_oi,
   background_expressed_genes = expressed_genes_receiver,
   ligand_target_matrix = lt_matrix,
   potential_ligands = potential_ligands
-) %>% arrange(desc(aupr_corrected))
-# Core prediction function. Ranks ligands based on how well they could explain the geneset in receiver cells
+) %>%
+  dplyr::arrange(dplyr::desc(aupr_corrected)) %>%
+  dplyr::mutate(
+    rank = dplyr::row_number(),
+    pearson_90th = stats::quantile(pearson, 0.90, na.rm = TRUE),
+    pass_pearson90 = pearson >= pearson_90th
+  )
 
 write_csv(ligand_activities, file.path(results.dir, "ligand_activities.csv"))
+
+# Find cholesterol rank among all tested candidate metabolites ----
+
+cholesterol_result <- ligand_activities %>%
+  dplyr::filter(test_ligand == "Cholesterol") %>%
+  dplyr::select(
+    rank,
+    test_ligand,
+    aupr_corrected,
+    pearson,
+    pearson_90th,
+    pass_pearson90
+  )
+
+cholesterol_result
+
+chol_rank <- cholesterol_result$rank
+n_candidates <- nrow(ligand_activities)
+
+cat(
+  "Cholesterol ranked",
+  chol_rank,
+  "out of",
+  n_candidates,
+  "candidate metabolites retained after spleen contextualisation and receiver-receptor filtering.\n"
+)
 
 # 8. Plot ligand activity distribution 
 p_hist_lig_activity <- ggplot(ligand_activities, aes(x = pearson)) +
@@ -70,7 +112,28 @@ p_hist_lig_activity <- ggplot(ligand_activities, aes(x = pearson)) +
 ggsave(file.path(results.dir, "ligand_activity_histogram.png"), p_hist_lig_activity, dpi = 300)
 
 # 9. Visualize ligand-target links 
-best_ligands <- ligand_activities %>% top_n(20, pearson) %>% pull(test_ligand) # Top 20 ligands ranked by pearson
+top20_ligands_df <- ligand_activities %>%
+  dplyr::slice_head(n = 20)
+
+short_ligand_name <- function(x) {
+  dplyr::case_when(
+    stringr::str_detect(x, "^CL\\(") ~ "CL",
+    x == "17a-Ethynylestradiol" ~ "17a-EE2",
+    TRUE ~ x
+  )
+}
+
+top20_ligands_df <- top20_ligands_df %>%
+  dplyr::mutate(
+    ligand_display = short_ligand_name(test_ligand),
+    ligand_display = dplyr::if_else(
+      test_ligand == "Cholesterol",
+      paste(rank, ligand_display, "(ground truth)"),
+      paste(rank, ligand_display)
+    )
+  )
+
+best_ligands <- top20_ligands_df$test_ligand
 
 # Get predicted links between these ligands and geneset
 ligand_target_links_df <- map_dfr(best_ligands, get_weighted_ligand_target_links,
@@ -84,32 +147,119 @@ vis_ligand_target <- ligand_target_matrix_vis[order_targets, order_ligands] %>% 
 rownames(vis_ligand_target)[rownames(vis_ligand_target) == "CL(...)"] <- "CL"
 
 p_ligand_target_network <- vis_ligand_target %>%
-  make_heatmap_ggplot("Top DC1 Ligands (Spleen)", "Homeostatic Signature Genes", color = "purple",
+  make_heatmap_ggplot("Top 20 SigmaNicheNet metabolites", "Homeostatic cDC1 maturation genes", color = "purple",
                       legend_position = "top", x_axis_position = "top", legend_title = "Reg. Potential") +
   scale_fill_gradient2(low = "white", high = "purple", breaks = c(0, 0.02, 0.04)) +
   theme(axis.text.x = element_text(face = "italic"))
 ggsave(file.path(results.dir, "ligand_target_heatmap.png"), p_ligand_target_network, dpi = 300)
 # Plot: ligands (rows) vs targets (columns)
 
-# 10. Visualize ligand-receptor heatmap 
-lr_top <- lr_network %>% filter(from %in% best_ligands, to %in% expressed_receptors) %>% distinct(from, to)
-lr_weights <- weighted_networks$lr_sig %>% filter(from %in% best_ligands, to %in% lr_top$to) # weights from network model
+# 10. Visualize ligand-receptor heatmap ----
 
-lr_matrix <- lr_weights %>% spread(from, weight, fill = 0) %>%
-  column_to_rownames("to") %>% as.matrix() # Build matrix for hetmap
+lr_top <- lr_network %>%
+  dplyr::filter(from %in% best_ligands, to %in% expressed_receptors) %>%
+  dplyr::distinct(from, to)
 
-# Clustering
-clust_receptors <- hclust(dist(lr_matrix, method = "binary"), method = "ward.D2")
-clust_ligands <- hclust(dist(t(lr_matrix), method = "binary"), method = "ward.D2")
+lr_weights <- weighted_networks$lr_sig %>%
+  dplyr::semi_join(lr_top, by = c("from", "to")) %>%
+  dplyr::select(from, to, weight)
 
-vis_lr <- lr_matrix[clust_receptors$labels[clust_receptors$order],
-                    clust_ligands$labels[clust_ligands$order]]
+lr_matrix <- lr_weights %>%
+  tidyr::pivot_wider(
+    names_from = from,
+    values_from = weight,
+    values_fill = 0
+  ) %>%
+  tibble::column_to_rownames("to") %>%
+  as.matrix()
 
-p_lr_heatmap <- vis_lr %>% t() %>%
-  make_heatmap_ggplot("Top Ligands", "Expressed Receptors", color = "mediumvioletred",
-                      legend_title = "Interaction Potential", x_axis_position = "top") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-ggsave(file.path(results.dir, "ligand_receptor_heatmap.png"), p_lr_heatmap, dpi = 300)
+# keep only ligands that are actually present in the matrix
+best_ligands_present <- best_ligands[best_ligands %in% colnames(lr_matrix)]
+
+# cluster receptors only
+receptor_order <- if (nrow(lr_matrix) > 1) {
+  rownames(lr_matrix)[hclust(dist(lr_matrix, method = "binary"), method = "ward.D2")$order]
+} else {
+  rownames(lr_matrix)
+}
+
+# DO NOT cluster ligands: keep SigmaNicheNet rank order
+vis_lr <- lr_matrix[receptor_order, best_ligands_present, drop = FALSE]
+
+# transpose so ligands are rows and receptors are columns
+plot_mat <- t(vis_lr)
+
+# match labels in the same rank order
+display_labels <- top20_ligands_df %>%
+  dplyr::filter(test_ligand %in% rownames(plot_mat)) %>%
+  dplyr::arrange(match(test_ligand, rownames(plot_mat))) %>%
+  dplyr::pull(ligand_display)
+
+rownames(plot_mat) <- display_labels
+
+# position of horizontal cutoff line
+cutoff_rows <- top20_ligands_df %>%
+  dplyr::filter(test_ligand %in% best_ligands_present) %>%
+  dplyr::pull(pass_pearson90)
+
+line_position <- NULL
+if (any(cutoff_rows)) {
+  last_cutoff_row <- max(which(cutoff_rows))
+  if (last_cutoff_row < nrow(plot_mat)) {
+    line_position <- last_cutoff_row + 0.5
+  }
+}
+
+p_lr_heatmap <- plot_mat %>%
+  make_heatmap_ggplot(
+    "Top 20 SigmaNicheNet ligands",
+    "Expressed receptors/sensors",
+    color = "mediumvioletred",
+    legend_title = "Interaction potential",
+    x_axis_position = "top"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 90,
+      hjust = 0,
+      vjust = 0.5,
+      size = 6,
+      face = "italic"
+    ),
+    axis.text.y = element_text(size = 8),
+    axis.title.x = element_text(size = 10),
+    axis.title.y = element_text(size = 10),
+    plot.margin = margin(t = 25, r = 10, b = 10, l = 10)
+  )
+
+if (!is.null(line_position)) {
+  p_lr_heatmap <- p_lr_heatmap +
+    geom_hline(yintercept = line_position, colour = "black", linewidth = 0.4)
+}
+
+plot_width <- max(12, ncol(plot_mat) * 0.25 + 4)
+plot_height <- max(7, nrow(plot_mat) * 0.35 + 2)
+
+ggsave(
+  file.path(results.dir, "ligand_receptor_heatmap_ranked.png"),
+  p_lr_heatmap,
+  width = plot_width,
+  height = plot_height,
+  units = "in",
+  dpi = 400,
+  bg = "white",
+  limitsize = FALSE
+)
+
+ggsave(
+  file.path(results.dir, "ligand_receptor_heatmap_ranked.pdf"),
+  p_lr_heatmap,
+  width = plot_width,
+  height = plot_height,
+  units = "in",
+  bg = "white",
+  limitsize = FALSE
+)
 
 # 11. Signaling path graph (Example: Cholesterol)
 ligands_oi <- "Cholesterol"
@@ -132,6 +282,7 @@ svg_out <- export_svg(render_graph(graph, layout = "tree"))
 writeLines(svg_out, file.path(results.dir, "signaling_graph_cholesterol.svg"))
 
 # --------------------
+# Optional check: GPCR receptors present in the SigmaNicheNet LR prior
 str(lr_network)
 if (!requireNamespace("org.Mm.eg.db", quietly = TRUE)) {
   BiocManager::install("org.Mm.eg.db")       
