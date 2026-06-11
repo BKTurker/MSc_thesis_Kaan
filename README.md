@@ -90,7 +90,7 @@ Rows correspond to human HGNC symbols and columns correspond to cells.
 Method 3 was used to emphasize context-dependent signaling in cDC1 maturation states.
 
 5. Generate small-molecule focused plots
-- Open degs_metabolite_plots.ipynb. It:
+- Open degs_metabolite_plots.ipynb.
 	- This notebook:
 		* reads the Method 3 output files from cpdb_output_DEGs/
 		* extracts CellPhoneDB "Signaling by ..." family annotations
@@ -122,8 +122,8 @@ If a UnicodeDecodeError occurs while reading CellPhoneDB database files, re-down
 ```bash
 from cellphonedb.utils import db_utils
 db_utils.download_database("db/v5.0.0", "v5.0.0")
-Then rerun the notebook from a clean cpdb_3.8 kernel.
 ```
+Then rerun the notebook from a clean cpdb_3.8 kernel.
 
 ## 📎 Resources
 - [CellPhoneDB v5 github](https://github.com/ventolab/CellphoneDB)
