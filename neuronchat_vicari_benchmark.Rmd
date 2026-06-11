@@ -1,0 +1,608 @@
+---
+title: "NeuronChat analysis of Vicari striatum dataset"
+author: "Burak Kaan TURKER"
+date: "2026-06-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Goal
+This analysis compares intact and lesioned striatal tissue from the Vicari Visium dataset using NeuronChat.
+The main benchmark question is whether NeuronChat recovers dopamine-associated communication, or whether other neural signaling systems dominate.
+
+# Loading libraries
+```{r}
+library(NeuronChat)
+library(Seurat)
+library(CellChat)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(purrr)
+library(patchwork)
+library(future)
+
+## Run sequentially to avoid memory issues during NeuronChat permutation testing
+plan(sequential)
+options(future.globals.maxSize = 5 * 1024^3)
+
+dir.create("results_neuronchat", showWarnings = FALSE)
+dir.create("results_neuronchat/figures", showWarnings = FALSE)
+dir.create("results_neuronchat/tables", showWarnings = FALSE)
+dir.create("results_neuronchat/objects", showWarnings = FALSE)
+```
+
+# Loading Vicari data and merge slices
+```{r}
+# Load RDS containing multiple Seurat objects
+vicari_data <- readRDS("V11L12-109.rds")
+
+# Removing spatial image objects to avoid Seurat VisiumV1 compatibility errors in newer Seurat versions
+vicari_data <- lapply(vicari_data, function(x) {
+  x@images <- list()
+  x
+})
+
+# Giving each slice a unique prefix before merging
+sample_ids <- paste0("slice", seq_along(vicari_data))
+
+# Merging samples into one Seurat object
+vicari_all <- merge(
+  x = vicari_data[[1]],
+  y = vicari_data[-1],
+  add.cell.ids = sample_ids
+)
+
+print(vicari_all)
+```
+
+# Subsetting to striatum and split by lesion status
+```{r}
+# Keeping only spots annotated as striatum
+vicari_striatum <- subset(vicari_all, subset = region == "striatum")
+
+# Splitting the striatal spots into intact and lesioned tissue
+vicari_intact <- subset(vicari_striatum, subset = lesion == "intact")
+vicari_lesioned <- subset(vicari_striatum, subset = lesion == "lesioned")
+
+# Quick checks of condition and cluster composition
+table(vicari_striatum$lesion)
+table(vicari_striatum$seurat_clusters, vicari_striatum$lesion)
+```
+
+# Inspecting metadata for possible cell-type annotation
+```{r}
+colnames(vicari_striatum@meta.data)
+```
+
+# Helper to build a NeuronChat object from a Seurat object
+```{r}
+buildNC <- function(seu, group_col = "seurat_clusters") {
+  expr <- GetAssayData(seu, assay = "SCT", layer = "data")
+  meta <- seu@meta.data
+  
+  gids <- factor(meta[[group_col]])
+  
+  colnames(expr) <- rownames(meta)
+  
+  createNeuronChat(
+    expr,
+    group.by = gids,
+    meta = meta,
+    DB = "mouse"
+  )
+}
+```
+
+```{r}
+# Build separate NeuronChat objects for intact and lesioned striatum
+nc_intact   <- buildNC(vicari_intact)
+nc_lesioned <- buildNC(vicari_lesioned)
+```
+
+# Running NeuronChat
+```{r}
+set.seed(123)
+
+# Higher values, e.g. 500 or 1000, would provide more stable p-values but take longer
+M_perm <- 100
+
+nc_intact <- run_NeuronChat(nc_intact, M = M_perm)
+nc_lesioned <- run_NeuronChat(nc_lesioned, M = M_perm)
+```
+
+# Alignimh the two networks
+To ensure both objects contain exactly the same interaction pairs
+```{r}
+# NeuronChat returns one matrix per ligand-receptor pair
+# To ensureboth objects contain the same interactions and the same cluster order before comparison
+align_nets <- function(nc1, nc2) {
+  common_intx <- intersect(names(nc1@net), names(nc2@net))
+  
+  nc1@net <- nc1@net[common_intx]
+  nc2@net <- nc2@net[common_intx]
+  
+  for (i in common_intx) {
+    g <- intersect(rownames(nc1@net[[i]]), rownames(nc2@net[[i]]))
+    
+    if (length(g) < 2) {
+      nc1@net[[i]] <- NULL
+      nc2@net[[i]] <- NULL
+    } else {
+      g <- sort(g)
+      nc1@net[[i]] <- nc1@net[[i]][g, g, drop = FALSE]
+      nc2@net[[i]] <- nc2@net[[i]][g, g, drop = FALSE]
+    }
+  }
+  
+  common_intx_final <- intersect(names(nc1@net), names(nc2@net))
+  nc1@net <- nc1@net[common_intx_final]
+  nc2@net <- nc2@net[common_intx_final]
+  
+  list(nc1 = nc1, nc2 = nc2)
+}
+
+tmp <- align_nets(nc_intact, nc_lesioned)
+nc_intact <- tmp$nc1
+nc_lesioned <- tmp$nc2
+
+length(nc_intact@net)
+length(nc_lesioned@net)
+```
+
+# Saving NeuronChat objects
+```{r}
+# Saving processed NeuronChat objects to avoid rerunning the full inference
+saveRDS(nc_intact, "results_neuronchat/objects/nc_intact_vicari.rds")
+saveRDS(nc_lesioned, "results_neuronchat/objects/nc_lesioned_vicari.rds")
+```
+
+# Converting NeuronChat networks to tidy tables
+```{r}
+# Converting all non-zero NeuronChat edges into a tidy table
+# Each row is one sender-receiver edge for one ligand-receptor interaction
+net_to_table <- function(nc, condition) {
+  map_dfr(names(nc@net), function(lr) {
+    mat <- nc@net[[lr]]
+    
+    as.data.frame(as.table(mat)) %>%
+      rename(
+        sender = Var1,
+        receiver = Var2,
+        weight = Freq
+      ) %>%
+      mutate(
+        interaction = lr,
+        condition = condition
+      ) %>%
+      filter(weight > 0)
+  })
+}
+
+nc_intact_tbl <- net_to_table(nc_intact, "intact")
+nc_lesioned_tbl <- net_to_table(nc_lesioned, "lesioned")
+
+nc_tbl <- bind_rows(nc_intact_tbl, nc_lesioned_tbl)
+
+write.csv(
+  nc_tbl,
+  "results_neuronchat/tables/neuronchat_all_edges_tidy.csv",
+  row.names = FALSE
+)
+
+head(nc_tbl)
+```
+
+# Ranking ligand-receptor pairs by information flow
+```{r}
+# Information flow is summarized as the sum of all significant edge weights for each ligand-receptor pair within a condition
+nc_lr_rank <- nc_tbl %>%
+  group_by(condition, interaction) %>%
+  summarise(
+    information_flow = sum(weight),
+    n_edges = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(condition, desc(information_flow))
+
+write.csv(
+  nc_lr_rank,
+  "results_neuronchat/tables/neuronchat_lr_information_flow.csv",
+  row.names = FALSE
+)
+
+head(nc_lr_rank)
+```
+
+# Figure 1: Top ligand-receptor pairs by condition
+```{r}
+top_n <- 15
+
+nc_top15 <- nc_lr_rank %>%
+  group_by(condition) %>%
+  slice_max(information_flow, n = top_n, with_ties = FALSE) %>%
+  ungroup()
+
+# Which ligand-receptor pairs dominate NeuronChat output
+# Whether dopamine-related pairs appear among the strongest interactions or not
+p_top15 <- ggplot(
+  nc_top15,
+  aes(
+    x = reorder(interaction, information_flow),
+    y = information_flow,
+    fill = condition
+  )
+) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  facet_wrap(~condition, scales = "free_y") +
+  labs(
+    title = "NeuronChat top ligand-receptor pairs",
+    x = "Ligand-receptor pair",
+    y = "Information flow"
+  ) +
+  theme_bw(base_size = 12)
+
+p_top15
+
+ggsave(
+  "results_neuronchat/figures/neuronchat_top15_lr_information_flow.png",
+  p_top15,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+```
+
+# Annotating interaction classes
+```{r}
+# Assigning broad pathway classes to NeuronChat interaction names
+# Top individual pairs are dominated by repeated receptor subunits
+nc_lr_rank_annotated <- nc_lr_rank %>%
+  mutate(
+    pathway_class = case_when(
+      str_detect(interaction, "^GABA") ~ "GABA",
+      str_detect(interaction, "^Glu") ~ "Glutamate",
+      str_detect(interaction, "^DA_|Drd") ~ "Dopamine-related",
+      str_detect(interaction, "Nrxn|Nlgn") ~ "Neurexin-Neuroligin",
+      str_detect(interaction, "^Ach") ~ "Acetylcholine",
+      str_detect(interaction, "^Gly") ~ "Glycine",
+      str_detect(interaction, "^NO|^CO") ~ "Gasotransmitter",
+      str_detect(interaction, "Tac|Pdyn|Penk|Npy|Sst|Cck") ~ "Neuropeptide",
+      TRUE ~ "Other"
+    )
+  )
+
+write.csv(
+  nc_lr_rank_annotated,
+  "results_neuronchat/tables/neuronchat_lr_information_flow_annotated.csv",
+  row.names = FALSE
+)
+```
+
+# Figure 2: Pathway-class information flow
+```{r}
+# Summarizing information flow per broad signaling class
+# Whether NeuronChat is dominated by dopamine or by other neural signaling systems
+nc_class_summary <- nc_lr_rank_annotated %>%
+  group_by(condition, pathway_class) %>%
+  summarise(
+    total_information_flow = sum(information_flow),
+    n_interactions = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(condition, desc(total_information_flow))
+
+write.csv(
+  nc_class_summary,
+  "results_neuronchat/tables/neuronchat_pathway_class_summary.csv",
+  row.names = FALSE
+)
+
+p_class <- ggplot(
+  nc_class_summary,
+  aes(
+    x = reorder(pathway_class, total_information_flow),
+    y = total_information_flow,
+    fill = condition
+  )
+) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(
+    title = "NeuronChat pathway-class information flow",
+    x = "Pathway class",
+    y = "Total information flow"
+  ) +
+  theme_bw(base_size = 12)
+
+p_class
+
+ggsave(
+  "results_neuronchat/figures/neuronchat_pathway_class_information_flow.png",
+  p_class,
+  width = 9,
+  height = 6,
+  dpi = 300
+)
+```
+
+# Dopamine-related interactions detected by NeuronChat
+```{r}
+# Searching for dopamine-related interaction names because the main question was whether NeuronChat detects dopamine-associated communication or not
+dopamine_patterns <- c("^DA_", "Drd", "Th", "Slc6a3", "Slc18a2", "Ddc", "Slc6a2")
+
+nc_dopamine_lr <- nc_lr_rank %>%
+  filter(str_detect(interaction, paste(dopamine_patterns, collapse = "|"))) %>%
+  arrange(condition, desc(information_flow))
+
+write.csv(
+  nc_dopamine_lr,
+  "results_neuronchat/tables/neuronchat_dopamine_related_interactions.csv",
+  row.names = FALSE
+)
+
+nc_dopamine_lr
+```
+
+# Figure 3: Dopamine-related information flow
+```{r}
+all_conditions <- tibble(condition = c("intact", "lesioned"))
+
+# If no dopamine-related interactions are detected, explicitly keeping both conditions with value zero
+nc_dopamine_summary <- nc_dopamine_lr %>%
+  group_by(condition) %>%
+  summarise(
+    dopamine_information_flow = sum(information_flow),
+    dopamine_interactions_detected = n(),
+    .groups = "drop"
+  ) %>%
+  right_join(all_conditions, by = "condition") %>%
+  mutate(
+    dopamine_information_flow = replace_na(dopamine_information_flow, 0),
+    dopamine_interactions_detected = replace_na(dopamine_interactions_detected, 0)
+  )
+
+write.csv(
+  nc_dopamine_summary,
+  "results_neuronchat/tables/neuronchat_dopamine_information_flow_summary.csv",
+  row.names = FALSE
+)
+
+p_dop_flow <- ggplot(
+  nc_dopamine_summary,
+  aes(
+    x = condition,
+    y = dopamine_information_flow,
+    fill = condition
+  )
+) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(
+    aes(label = round(dopamine_information_flow, 3)),
+    vjust = -0.3
+  ) +
+  labs(
+    title = "NeuronChat dopamine-related information flow",
+    x = NULL,
+    y = "Total information flow"
+  ) +
+  theme_bw(base_size = 12)
+
+p_dop_flow
+
+ggsave(
+  "results_neuronchat/figures/neuronchat_dopamine_related_information_flow.png",
+  p_dop_flow,
+  width = 5,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Dopamine gene expression QC
+```{r}
+# Dopamine-related genes used to check whether the input data contains sender and receiver evidence
+# Sender-side examples: Th, Ddc, Slc18a2, Slc6a3
+# Receiver-side examples: Drd1, Drd2, Drd3, Drd5
+dopamine_genes <- c(
+  "Th",
+  "Ddc",
+  "Slc6a3",
+  "Slc18a2",
+  "Drd1",
+  "Drd2",
+  "Drd3",
+  "Drd5"
+)
+
+genes_present <- dopamine_genes[dopamine_genes %in% rownames(vicari_striatum)]
+
+genes_present
+setdiff(dopamine_genes, genes_present)
+```
+
+# Figure 4: Dopamine gene dotplot by cluster and condition
+```{r}
+# Combining cluster and lesion status for a compact QC dotplot
+vicari_striatum$cluster_lesion <- paste0(
+  "Cluster_",
+  vicari_striatum$seurat_clusters,
+  "_",
+  vicari_striatum$lesion
+)
+
+# This is not a NeuronChat result
+# It is input-expression QC explaining why dopamine communication may or may not be inferred
+p_dop_dot <- DotPlot(
+  vicari_striatum,
+  features = genes_present,
+  group.by = "cluster_lesion"
+) +
+  RotatedAxis() +
+  labs(
+    title = "Dopamine-related gene expression by cluster and lesion status",
+    x = "Cluster and condition",
+    y = "Gene"
+  ) +
+  theme_bw(base_size = 10)
+
+p_dop_dot
+
+ggsave(
+  "results_neuronchat/figures/dopamine_gene_expression_dotplot_cluster_lesion.png",
+  p_dop_dot,
+  width = 11,
+  height = 6,
+  dpi = 300
+)
+```
+
+# Dopamine gene detection QC table
+```{r}
+# Quantifying for each gene/cluster/condition the mean expression and percentage of expressing spots
+dopamine_qc <- FetchData(vicari_striatum, vars = genes_present) %>%
+  mutate(
+    condition = vicari_striatum$lesion,
+    cluster = vicari_striatum$seurat_clusters
+  ) %>%
+  pivot_longer(
+    cols = all_of(genes_present),
+    names_to = "gene",
+    values_to = "expression"
+  ) %>%
+  group_by(condition, cluster, gene) %>%
+  summarise(
+    mean_expression = mean(expression),
+    pct_expressed = mean(expression > 0) * 100,
+    .groups = "drop"
+  )
+
+write.csv(
+  dopamine_qc,
+  "results_neuronchat/tables/dopamine_gene_detection_qc.csv",
+  row.names = FALSE
+)
+
+head(dopamine_qc)
+```
+
+# Figure 5: Dopamine gene detection percentage
+```{r}
+# Detection-rate plot for dopamine-related genes to help interpret the absence of dopamine-related NeuronChat information flow
+p_dop_detection <- ggplot(
+  dopamine_qc,
+  aes(
+    x = factor(cluster),
+    y = pct_expressed,
+    fill = condition
+  )
+) +
+  geom_col(position = "dodge") +
+  facet_wrap(~gene, scales = "free_y") +
+  labs(
+    title = "Detection rate of dopamine-related genes",
+    x = "Seurat cluster",
+    y = "% spots with expression > 0"
+  ) +
+  theme_bw(base_size = 11)
+
+p_dop_detection
+
+ggsave(
+  "results_neuronchat/figures/dopamine_gene_detection_rate.png",
+  p_dop_detection,
+  width = 11,
+  height = 7,
+  dpi = 300
+)
+```
+
+# Dotplots and detection-rate plots
+
+```{r}
+DotPlot(vicari_striatum, features = genes_present, group.by = "cluster_lesion") +
+  RotatedAxis()
+```
+
+# Global communication summary
+```{r}
+# Summarizing the total NeuronChat information flow per condition
+# Useful for checking whether lesioned tissue has globally higher or lower inferred communication
+global_summary <- nc_lr_rank %>%
+  group_by(condition) %>%
+  summarise(
+    total_information_flow = sum(information_flow),
+    n_detected_interactions = n(),
+    .groups = "drop"
+  )
+
+write.csv(
+  global_summary,
+  "results_neuronchat/tables/neuronchat_global_communication_summary.csv",
+  row.names = FALSE
+)
+
+global_summary
+```
+
+# Figure 6: Global information flow
+```{r}
+p_global <- ggplot(
+  global_summary,
+  aes(
+    x = condition,
+    y = total_information_flow,
+    fill = condition
+  )
+) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(
+    aes(label = round(total_information_flow, 3)),
+    vjust = -0.3
+  ) +
+  labs(
+    title = "Total NeuronChat information flow",
+    x = NULL,
+    y = "Total information flow"
+  ) +
+  theme_bw(base_size = 12)
+
+p_global
+
+ggsave(
+  "results_neuronchat/figures/neuronchat_global_information_flow.png",
+  p_global,
+  width = 5,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Session information
+```{r}
+sessionInfo()
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
