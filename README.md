@@ -1,33 +1,189 @@
-# MEBOCOST + COMPASS integration on the Bosteels cDC1 dataset
+# MEBOCOST + COMPASS Integration on the Bosteels Dataset
+
 ## Objective
-This branch contains the MEBOCOST analysis of the Bosteels et al. splenic cDC1 dataset. The aim was to infer metabolite-mediated cell-cell communication between cDC1 maturation states and to evaluate whether cholesterol-associated communication is recovered with and without COMPASS-derived flux constraints.
+This branch contains the MEBOCOST analysis for the **Bosteels et al. cDC1 maturation dataset**. The goal is to infer metabolite-mediated cell-cell communication from scRNA-seq data and to compare MEBOCOST predictions **without** and **with** COMPASS-derived metabolic flux constraints.
 
-MEBOCOST was run in two modes:
-1. **MEBOCOST without COMPASS**, using enzyme-derived metabolite scores and sensor expression only.
-2. **MEBOCOST + COMPASS**, adding predicted metabolite efflux and influx constraints to filter metabolically less feasible sender-receiver edges.
+The analysis focuses on whether MEBOCOST can recover cholesterol-related communication in the Bosteels use case and how COMPASS filtering changes the ranked metabolite-sensor communication landscape.
 
-## Input files
-The input files were generated from the processed Bosteels Seurat object:
-- `expression_matrix.csv`: log-normalized expression matrix, genes × cells
-- `cell_annotations.csv`: cell metadata, cells × annotations
-- `final_annotation`: column used as the cDC1 maturation-state label
+---
+## Repository contents
+### Input preparation
+- `prepare_bosteels_expression_and_metadata.R`  
+  R script used to export the Seurat object into MEBOCOST-compatible input files.
 
-The conversion script is:
-- `prepare_bosteels_expression_and_metadata.R`
+- `expression_matrix.csv`  
+  Gene expression matrix exported from the Bosteels Seurat object.  
+  Format: genes x cells.
 
-## Environment
-The analysis was run in a custom conda environment named `mebocost_x86`.
-This environment was configured under x86_64/Rosetta compatibility on Apple Silicon because COMPASS and CPLEX were easier to run in this setup.
-Main packages:
-- Python 3.10
-- MEBOCOST v1.0.2
-- pandas 1.5.3
-- numpy 1.24
-- scanpy 1.9.3
-- IBM ILOG CPLEX 22.1.1
-- docplex
+- `cell_annotations.csv`  
+  Cell-level metadata exported from the Bosteels Seurat object.  
+  Format: cells x annotations.
+---
+## Analysis notebooks
+### MEBOCOST without COMPASS
+- [`mebo_bosteels_w/o_compass.ipynb`](./mebo_bosteels_w/o_compass.ipynb)
+This notebook runs MEBOCOST directly on the expression matrix and cell annotations, without flux constraints.
 
-Example setup:
+Main steps:
+1. Load expression matrix and cell annotations.
+2. Match shared cells between both files.
+3. Create the MEBOCOST object using `final_annotation` as the cell-type label.
+4. Run `infer_commu()` with 1,000 permutations.
+5. Filter significant interactions using `permutation_test_fdr <= 0.05`.
+6. Rank significant interactions by descending `Commu_Score`.
+7. Export ranked interaction tables, metabolite-level summaries, and plots.
+---
+### MEBOCOST with COMPASS
+- [`run_bosteels_w/compass.ipynb`](./run_bosteels_w/compass.ipynb)
+This notebook first runs MEBOCOST without flux constraints, exports a cluster-averaged expression matrix for COMPASS, and then applies COMPASS-derived flux constraints to the MEBOCOST predictions.
+
+Main steps:
+1. Load expression matrix and cell annotations.
+2. Create the MEBOCOST object.
+3. Run initial MEBOCOST inference.
+4. Export `avg_exp_mat.tsv` for COMPASS.
+5. Run COMPASS externally using the mouse metabolic model.
+6. Apply COMPASS-derived efflux and influx constraints using `mebo_obj._ConstainFlux_()`.
+7. Filter significant COMPASS-constrained interactions using `permutation_test_fdr <= 0.05`.
+8. Rank significant interactions by descending `Commu_Score`.
+9. Export ranked tables, metabolite-level summaries, and plots.
+---
+## MEBOCOST without COMPASS outputs
+Outputs are stored in:
+- [`no_compass_outputs/`](./no_compass_outputs/)
+
+### Main result table
+- [`bosteels_mebocost_results_no_compass.tsv`](./no_compass_outputs/bosteels_mebocost_results_no_compass.tsv)
+This file contains the full MEBOCOST result table before flux filtering.
+
+### Ranked interaction outputs
+Significant interactions were filtered using:
+```python
+permutation_test_fdr <= 0.05
+```
+
+and ranked by descending:
+
+```python
+Commu_Score
+```
+
+Exported ranking files:
+- [`bosteels_mebocost_ranked_interactions_no_compass.tsv`](./no_compass_outputs/bosteels_mebocost_ranked_interactions_no_compass.tsv)  
+  Full ranked table of significant MEBOCOST interactions.
+
+- [`bosteels_mebocost_ranked_interactions_no_compass_compact.tsv`](./no_compass_outputs/bosteels_mebocost_ranked_interactions_no_compass_compact.tsv)  
+  Compact ranked table with the main columns used for thesis reporting.
+
+- [`bosteels_mebocost_metabolite_rank_summary_no_compass.tsv`](./no_compass_outputs/bosteels_mebocost_metabolite_rank_summary_no_compass.tsv)  
+  Metabolite-level summary reporting the best rank, best percentile, number of edges, maximum communication score, and mean communication score per metabolite.
+
+### Plots
+- [`no_compass_plot_ranked_interactions.png`](./no_compass_outputs/no_compass_plot_ranked_interactions.png)  
+  Top 20 ranked metabolite-mediated interactions without COMPASS.
+
+- [`no_compass_plot_eventnum_bar.png`](./no_compass_outputs/no_compass_plot_eventnum_bar.png)  
+  Number of sending and receiving events per cell type.
+
+- [`no_compass_plot_commu_network.png`](./no_compass_outputs/no_compass_plot_commu_network.png)  
+  Directional communication network between cDC1 states.
+
+- [`no_compass_plot_count_dotplot.png`](./no_compass_outputs/no_compass_plot_count_dotplot.png)  
+  Number of communication events between sender and receiver cell types.
+
+- [`no_compass_plot_commu_dotmap.png`](./no_compass_outputs/no_compass_plot_commu_dotmap.png)  
+  Metabolite-sensor pairs across sender-receiver combinations.
+
+- [`no_compass_plot_flowplot.png`](./no_compass_outputs/no_compass_plot_flowplot.png)  
+  Sender → metabolite → sensor → receiver flow plot.
+
+- [`no_compass_plot_violin_metabolites.png`](./no_compass_outputs/no_compass_plot_violin_metabolites.png)  
+  Violin plots of inferred metabolite enzyme scores.
+
+- [`no_compass_plot_violin_sensors.png`](./no_compass_outputs/no_compass_plot_violin_sensors.png)  
+  Violin plots of sensor gene expression.
+---
+
+## MEBOCOST with COMPASS outputs
+Outputs are stored in:
+- [`compass_outputs/`](./compass_outputs/)
+
+### COMPASS input
+- [`avg_exp_mat.tsv`](./compass_outputs/avg_exp_mat.tsv)
+
+Cluster-averaged expression matrix used as input for COMPASS.
+
+### Raw COMPASS output
+Raw COMPASS files are stored in:
+- [`compass_outputs/compass_res/`](./compass_outputs/compass_res/)
+
+This folder contains:
+- `compass.log`
+- `model.json.gz`
+- `reactions.tsv`
+- `secretions.tsv`
+- `uptake.tsv`
+
+These files are required to reproduce the flux-constrained MEBOCOST analysis.
+
+### MEBOCOST result tables
+- [`bosteels_mebocost_results_before_compass.tsv`](./compass_outputs/bosteels_mebocost_results_before_compass.tsv)  
+  Initial MEBOCOST result table before applying COMPASS constraints.
+
+- [`bosteels_mebocost_results_compass.tsv`](./compass_outputs/bosteels_mebocost_results_compass.tsv)  
+  Final MEBOCOST result table after applying COMPASS-derived efflux and influx constraints.
+
+### Ranked interaction outputs
+Significant COMPASS-constrained interactions were filtered using:
+
+```python
+permutation_test_fdr <= 0.05
+```
+
+and ranked by descending:
+
+```python
+Commu_Score
+```
+
+Exported ranking files:
+- [`bosteels_mebocost_ranked_interactions_compass.tsv`](./compass_outputs/bosteels_mebocost_ranked_interactions_compass.tsv)  
+  Full ranked table of significant COMPASS-constrained interactions.
+
+- [`bosteels_mebocost_ranked_interactions_compass_compact.tsv`](./compass_outputs/bosteels_mebocost_ranked_interactions_compass_compact.tsv)  
+  Compact ranked table with the main columns used for thesis reporting, including flux columns when available.
+
+- [`bosteels_mebocost_metabolite_rank_summary_compass.tsv`](./compass_outputs/bosteels_mebocost_metabolite_rank_summary_compass.tsv)  
+  Metabolite-level summary reporting the best rank, best percentile, number of edges, maximum communication score, and mean communication score per metabolite after COMPASS filtering.
+
+### Plots
+- [`compass_plot_ranked_interactions.png`](./compass_outputs/compass_plot_ranked_interactions.png)  
+  Top 20 ranked metabolite-mediated interactions after COMPASS filtering.
+
+- [`compass_plot_eventnum_bar.png`](./compass_outputs/compass_plot_eventnum_bar.png)  
+  Number of sending and receiving events per cell type after COMPASS filtering.
+
+- [`compass_plot_commu_network.png`](./compass_outputs/compass_plot_commu_network.png)  
+  Directional communication network after COMPASS filtering.
+
+- [`compass_plot_count_dotplot.png`](./compass_outputs/compass_plot_count_dotplot.png)  
+  Number of communication events between sender and receiver cell types after COMPASS filtering.
+
+- [`compass_plot_commu_dotmap.png`](./compass_outputs/compass_plot_commu_dotmap.png)  
+  Metabolite-sensor pairs across sender-receiver combinations after COMPASS filtering.
+
+- [`compass_plot_flowplot.png`](./compass_outputs/compass_plot_flowplot.png)  
+  Sender → metabolite → sensor → receiver flow plot after COMPASS filtering.
+
+- [`compass_plot_violin_metabolites.png`](./compass_outputs/compass_plot_violin_metabolites.png)  
+  Violin plots of inferred metabolite enzyme scores after COMPASS filtering.
+
+- [`compass_plot_violin_sensors.png`](./compass_outputs/compass_plot_violin_sensors.png)  
+  Violin plots of sensor gene expression after COMPASS filtering.
+---
+## Environment setup
+A dedicated conda environment was used for MEBOCOST and COMPASS compatibility.
+
 ```bash
 conda create -n mebocost_x86 python=3.10
 conda activate mebocost_x86
@@ -38,50 +194,15 @@ pip install numpy==1.24
 pip install scanpy==1.9.3
 pip install docplex
 ```
-CPLEX must be installed separately.
 
-## MEBOCOST without COMPASS
-Notebook:
-* mebo_bosteels_without_compass.ipynb
+IBM CPLEX was also required for COMPASS. In this analysis, IBM ILOG CPLEX 22.1.1 was used
 
-Main settings:
+On Apple Silicon machines, the environment was run under x86/Rosetta compatibility because COMPASS and CPLEX were more stable in that setup
+---
 
-```bash
-commu_res = mebo_obj.infer_commu(
-    n_shuffle=1000,
-    seed=12345,
-    Return=True,
-    min_cell_number=1,
-    pval_method="permutation_test_fdr",
-    pval_cutoff=0.05
-)
-```
-Output table:
-* bosteels_mebocost_results_no_compass.tsv
+## Running COMPASS
+After generating `avg_exp_mat.tsv`, COMPASS was run externally from the terminal:
 
-Main result:
-* 58 significant metabolite-mediated communication events were detected.
-* Interactions were filtered with permutation_test_fdr <= 0.05.
-* Significant edges were ranked by descending Commu_Score.
-* Cholesterol was detected, but it was not the top-ranked signal.
-* The best cholesterol interaction ranked 16 out of 58 significant edges.
-* The no-COMPASS ranking was dominated by prostaglandin E2 and uridine diphosphate glucose.
-
-Output figures:
-* no_compass_outputs/no_compass_plot_eventnum_bar.png
-* no_compass_outputs/no_compass_plot_commu_network.png
-* no_compass_outputs/no_compass_plot_count_dotplot.png
-* no_compass_outputs/no_compass_plot_commu_dotmap.png
-* no_compass_outputs/no_compass_plot_flowplot.png
-* no_compass_outputs/no_compass_plot_violin_metabolites.png
-* no_compass_outputs/no_compass_plot_violin_sensors.png
-* no_compass_outputs/no_compass_plot_ranked_interactions.png
-
-## COMPASS integration
-Before running COMPASS, a cluster-averaged expression matrix was exported:
-* avg_exp_mat.tsv
-  
-COMPASS was then run externally using the mouse metabolic model. Example terminal command:
 ```bash
 export exptsv_path=./avg_exp_mat.tsv
 export output_path=./compass_res
@@ -98,8 +219,9 @@ $compass --data $exptsv_path \
          --lambda 0
 ```
 
-The resulting COMPASS flux estimates were imported back into MEBOCOST using:
-```bash
+The generated `compass_res/` folder was then used by MEBOCOST:
+
+```python
 updated_res = mebo_obj._ConstainFlux_(
     compass_folder="./compass_res",
     efflux_cut="auto",
@@ -108,40 +230,32 @@ updated_res = mebo_obj._ConstainFlux_(
 )
 ```
 
-## MEBOCOST with COMPASS
-Notebook:
-* run_bosteels_with_compass.ipynb
+---
+## Ranking strategy
+For both MEBOCOST runs, the same ranking strategy was used:
+1. Filter interactions using:
 
-Output table:
-* bosteels_mebocost_results_compass.tsv
+```python
+permutation_test_fdr <= 0.05
+```
 
-Additional COMPASS-specific columns:
-* sender_transport_flux
-* receiver_transport_flux
+2. Rank significant interactions by descending:
+```python
+Commu_Score
+```
 
-Main result:
-* COMPASS filtering changed the ranking of significant metabolite-mediated interactions.
-* Prostaglandin E2 was reduced from the top-ranked output.
-* Cholesterol-associated interactions became more prominent.
-* The best cholesterol interaction moved from rank 16 before COMPASS to rank 8 after COMPASS.
+3. Compute metabolite-level summaries using:
+- best interaction rank
+- best percentile
+- number of significant edges
+- maximum communication score
+- mean communication score
 
-Output figures:
-* compass_outputs/compass_plot_eventnum_bar.png
-* compass_outputs/compass_plot_commu_network.png
-* compass_outputs/compass_plot_count_dotplot.png
-* compass_outputs/compass_plot_commu_dotmap.png
-* compass_outputs/compass_plot_flowplot.png
-* compass_outputs/compass_plot_violin_metabolites.png
-* compass_outputs/compass_plot_violin_sensors.png
-* compass_outputs/compass_plot_ranked_interactions.png
+These ranked outputs were used for thesis-level comparison of ligand or metabolite prioritization across tools.
+---
+## Notes
 
-Ranking outputs
-For downstream comparison with SigmaNicheNet and other tools, MEBOCOST results were exported as ranked tables.
-
-Ranking rule:
-1. Filter interactions with permutation_test_fdr <= 0.05.
-2. Rank remaining sender-metabolite-sensor-receiver edges by descending Commu_Score.
-3. For metabolite-level ranking, assign each metabolite its maximum Commu_Score across significant edges.
-
-Interpretation
-The MEBOCOST no-COMPASS run detected cholesterol-mediated communication, but cholesterol ranked below prostaglandin E2 and uridine diphosphate glucose. After COMPASS filtering, cholesterol-associated Cd36 interactions moved higher in the ranked output. This indicates that adding flux constraints can change the prioritization of metabolite-mediated communication events and can make the cholesterol signal easier to interpret in the Bosteels cDC1 maturation benchmark.
+- MEBOCOST without COMPASS produced the initial enzyme/sensor-based metabolite communication predictions.
+- COMPASS filtering added metabolic feasibility by constraining sender efflux and receiver influx.
+- Ranked interaction tables and metabolite-level summaries were added to support tool comparison in the thesis.
+- The raw COMPASS output folder was uploaded for reproducibility.
