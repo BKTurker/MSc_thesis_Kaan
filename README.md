@@ -143,12 +143,5 @@ Ranking rule:
 2. Rank remaining sender-metabolite-sensor-receiver edges by descending Commu_Score.
 3. For metabolite-level ranking, assign each metabolite its maximum Commu_Score across significant edges.
 
-Recommended output files:
-* ranked_outputs/mebocost_no_compass_ranked_edges.tsv
-* ranked_outputs/mebocost_no_compass_ranked_metabolites.tsv
-* ranked_outputs/mebocost_compass_ranked_edges.tsv
-* ranked_outputs/mebocost_compass_ranked_metabolites.tsv
-* ranked_outputs/mebocost_cholesterol_rank_summary.tsv
-
 Interpretation
 The MEBOCOST no-COMPASS run detected cholesterol-mediated communication, but cholesterol ranked below prostaglandin E2 and uridine diphosphate glucose. After COMPASS filtering, cholesterol-associated Cd36 interactions moved higher in the ranked output. This indicates that adding flux constraints can change the prioritization of metabolite-mediated communication events and can make the cholesterol signal easier to interpret in the Bosteels cDC1 maturation benchmark.
