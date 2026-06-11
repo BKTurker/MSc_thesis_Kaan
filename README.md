@@ -69,35 +69,35 @@ Rows correspond to human HGNC symbols and columns correspond to cells.
 
 3. Prepare CellPhoneDB input files
 - Open cpdb_bosteels.ipynb
-This notebook:
-* loads expression_matrix_human_cpdb.csv
-* loads the Bosteels metadata
-* aligns expression columns with metadata rows
-* writes bosteels_counts.h5ad
-* writes bosteels_meta.txt
-* downloads the CellPhoneDB v5 database into db/v5.0.0/
+	- This notebook:
+		* loads expression_matrix_human_cpdb.csv
+		* loads the Bosteels metadata
+		* aligns expression columns with metadata rows
+		* writes bosteels_counts.h5ad
+		* writes bosteels_meta.txt
+		* downloads the CellPhoneDB v5 database into db/v5.0.0/
 
 4. Run DEG-aware CellPhoneDB Method 3
 - Open step3_degs_cpdb.ipynb.
-This notebook:
-* reads bosteels_counts.h5ad
-* reads bosteels_meta.txt
-* computes one-versus-rest DEGs per cell_type using Scanpy Wilcoxon testing
-* filters DEGs using adjusted p-value < 0.05 and positive log fold change
-* writes bosteels_degs.txt
-* runs cpdb_degs_analysis_method
-* writes outputs into cpdb_output_DEGs/
+	- This notebook:
+		* reads bosteels_counts.h5ad
+		* reads bosteels_meta.txt
+		* computes one-versus-rest DEGs per cell_type using Scanpy Wilcoxon testing
+		* filters DEGs using adjusted p-value < 0.05 and positive log fold change
+		* writes bosteels_degs.txt
+		* runs cpdb_degs_analysis_method
+		* writes outputs into cpdb_output_DEGs/
 Method 3 was used to emphasize context-dependent signaling in cDC1 maturation states.
 
 5. Generate small-molecule focused plots
 - Open degs_metabolite_plots.ipynb. It:
-This notebook:
-* reads the Method 3 output files from cpdb_output_DEGs/
-* extracts CellPhoneDB "Signaling by ..." family annotations
-* filters to curated small-molecule families
-* checks whether cholesterol-related families are present
-* counts supported sender-receiver pairs per family
-* generates the final bar plot, network, distribution plot, and receiver heatmap
+	- This notebook:
+		* reads the Method 3 output files from cpdb_output_DEGs/
+		* extracts CellPhoneDB "Signaling by ..." family annotations
+		* filters to curated small-molecule families
+		* checks whether cholesterol-related families are present
+		* counts supported sender-receiver pairs per family
+		* generates the final bar plot, network, distribution plot, and receiver heatmap
 
 ## Interpretation notes
 CellPhoneDB v5 represents small-molecule signaling through curated "Signaling by ..." families. These should be interpreted carefully because the unfiltered CellPhoneDB family labels can include both protein-centered interaction families and small-molecule families. For the final thesis figures, the output was therefore restricted to curated small-molecule families before interpretation.
@@ -119,9 +119,11 @@ The CellPhoneDB v5 PyPI package may not install a CLI entry point. Use the Pytho
 
 3. Unicode or decoding errors
 If a UnicodeDecodeError occurs while reading CellPhoneDB database files, re-download the database with:
+```bash
 from cellphonedb.utils import db_utils
 db_utils.download_database("db/v5.0.0", "v5.0.0")
 Then rerun the notebook from a clean cpdb_3.8 kernel.
+```
 
 ## 📎 Resources
 - [CellPhoneDB v5 github](https://github.com/ventolab/CellphoneDB)
