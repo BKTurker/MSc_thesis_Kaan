@@ -1,0 +1,17 @@
+"condition","pathway_class","total_information_flow","n_interactions"
+"intact","GABA",4.25767027834452,10
+"intact","Neuropeptide",1.50604871165071,3
+"intact","Neurexin-Neuroligin",1.48211045703628,9
+"intact","Glutamate",0.87418811943,13
+"intact","Other",0.215167777017871,7
+"intact","Acetylcholine",0.136501373561979,4
+"intact","Gasotransmitter",0.133583218885493,4
+"intact","Glycine",0.100489023999807,2
+"lesioned","Glutamate",3.33232994567188,15
+"lesioned","GABA",3.16139871687979,11
+"lesioned","Neurexin-Neuroligin",1.75691908322244,9
+"lesioned","Neuropeptide",0.903136623961471,4
+"lesioned","Gasotransmitter",0.0795166168173178,4
+"lesioned","Other",0.0716079411037358,2
+"lesioned","Acetylcholine",0.0464161313967137,3
+"lesioned","Glycine",0.0118854048179672,1
