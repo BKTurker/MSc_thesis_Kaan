@@ -1,84 +1,127 @@
-# CellPhoneDB analysis on Bosteels dataset
-Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels single-cell RNA-seq dataset**, focusing on **ligand–receptor interaction inference**. The analysis uses **human orthologs**, converted from the original mouse data.
+# CellPhoneDB analysis on the Bosteels dataset
+Pipeline and resources used for running **CellPhoneDB v5** on the **Bosteels single-cell RNA-seq dataset** as part of the MSc thesis benchmark on metabolite-mediated cell-cell communication. The analysis focuses on whether **cholesterol-associated small-molecule signaling** is retained in CellPhoneDB outputs during cDC1 maturation.
+
+Because CellPhoneDB is human-centered, the original mouse gene symbols from the Bosteels dataset were converted to **human HGNC orthologs** before running the analysis.
 
 ## Summary
-- Export expression and metadata from the Seurat object.
-- Convert mouse → human (HGNC) gene labels.
-- Build .h5ad + meta.txt inputs and download CellPhoneDB v5.
-- Ran **Method 1 (simple analysis)** to compute average expression of ligand–receptor pairs or Method 3 (DEG-aware).
-- Generate metabolite-centric plots.
+- Exported expression matrix and metadata from the Bosteels Seurat object.
+- Converted mouse gene symbols to human HGNC symbols.
+- Generated CellPhoneDB-compatible `.h5ad` and `meta.txt` input files.
+- Ran CellPhoneDB v5 on the cDC1 maturation-state labels.
+- Ran the **DEG-aware Method 3** workflow using Scanpy-derived per-cluster DEGs.
+- Restricted downstream interpretation to curated **small-molecule families**.
+- Generated small-molecule ranking, receiver heatmap, edge-count distribution, and network plots.
+
+## Final thesis result
+After restricting Method 3 outputs to curated small-molecule families, only a small subset of families retained supported cDC1 sender-receiver pairs. **Prostaglandin** was the most broadly supported family, followed by **ectonucleoside** and **lipoxin/leukotriene**, while **arachidonoylglycerol** showed limited support.
+
+Importantly, **cholesterol-associated families were present in the CellPhoneDB annotation but had zero supported cDC1 sender-receiver pairs** under the DEG-aware filtering strategy used here. Therefore, CellPhoneDB did not recover the expected cholesterol-associated signal in this benchmark after small-molecule filtering. This matches the thesis result reported in Section 3.2.6, and the CellPhoneDB figures 3.10-3.13.  
 
 ## Files
-| File | Description |
-|------|-------------|
-| `prepare_bosteels_expression_and_metadata.R` | R script to extract expression matrix and metadata from Seurat object. |
-| `mouse_to_human.py` | Python script to convert mouse genes to human HGNC symbols using g:Profiler. |
-| `cpdb_bosteels.ipynb` | Notebook to run CellPhoneDB pipeline on the processed data. |
-| `step3_degs_cpdb.ipynb` | Method 3 (DEG-aware): computes per-cluster DEGs with Scanpy (Wilcoxon) and runs cpdb_degs_analysis_method. |
-| `degs_metabolite_plots.ipynb` | Reads Method-3 outputs and generates metabolite-centric plots (bar plot, heatmap, bipartite sketch). |
-| `cpdb_output/` | Outputs from Method 1. |
-| `cpdb_output_DEGs/` | Outputs from Method 3. |
-| `cpdb_step3_plots/` | Saved figures from degs_metabolite_plots.ipynb. |
+| File / folder | Description |
+|---|---|
+| `prepare_bosteels_expression_and_metadata.R` | R script to extract the expression matrix and metadata from the Bosteels Seurat object. |
+| `mouse_to_human.py` | Python script to convert mouse gene symbols to human HGNC symbols using MyGeneInfo / ortholog mapping. |
+| `cpdb_bosteels.ipynb` | Notebook for preparing CellPhoneDB input files and running the main CellPhoneDB workflow. |
+| `step3_degs_cpdb.ipynb` | DEG-aware CellPhoneDB Method 3 notebook. Computes DEGs per cell type with Scanpy and runs `cpdb_degs_analysis_method`. |
+| `degs_metabolite_plots.ipynb` | Notebook for post-processing Method 3 outputs and generating small-molecule-focused plots. |
+| `cpdb_output/` | CellPhoneDB outputs from non-DEG runs, where applicable. |
+| `cpdb_output_DEGs/` | CellPhoneDB Method 3 outputs, including `degs_analysis_significant_means...` and `degs_analysis_relevant_interactions...`. |
+| `cpdb_step3_plots/` | Final small-molecule-focused plots generated from Method 3 outputs. |
+
+## Main outputs
+The final analysis generated the following CellPhoneDB-specific result plots:
+
+| Output | Description |
+|---|---|
+| `top_metabolites_barplot.png` | Small-molecule family ranking by the number of supported cDC1 sender-receiver pairs. |
+| `metabolite_network.png` | Small-molecule interaction network across cDC1 maturation states. |
+| `overall_cholesterol_distribution.png` / equivalent histogram output | Distribution of small-molecule family edge counts, showing cholesterol in the zero-count mode. |
+| `metabolite_receiver_heatmap.png` | Mean interaction scores for retained small-molecule families across cDC1 receiver states. |
 
 ## Environment setup
-To ensure compatibility with CellPhoneDB v5, the following conda environment was created and used:
+To ensure compatibility with CellPhoneDB v5, the following conda environment was used:
+
 ```bash
-# Create a new environment
 conda create -n cpdb_3.8 python=3.8
 conda activate cpdb_3.8
 
-# Install CellPhoneDB and required packages
+# Core packages
 pip install cellphonedb==5.0.1
-pip install anndata pandas scanpy gprofiler-official
+pip install anndata pandas scanpy numpy
+
+# Gene conversion and plotting
+pip install mygene gprofiler-official seaborn matplotlib networkx
 ```
+
+-----
 
 ## How to reproduce
 1. Export expression and metadata
 - Run prepare_bosteels_expression_and_metadata.R to obtain:
-	- 	expression_matrix.csv (genes × cells, typically log-normalized data slot)
-	- 	cell_annotations.csv (rows = cells, must include final cell type label)
-3. Convert mouse → human
-- Run mouse_to_human.py to create expression_matrix_human_cpdb.csv (rows = HGNC symbols, columns = cells).
-4. Run CPDB (Method 1 and/or Method 2)
-- Open cpdb_bosteels.ipynb. It:
-	- 	Aligns expression columns with metadata rows
-	- 	Saves bosteels_counts.h5ad and bosteels_meta.txt
-	- 	Downloads CellPhoneDB v5 into db/v5.0.0/
-	- 	Runs CPDB (choose statistical Method 2 or simple means Method 1)
-5. Run CPDB (Method 3: DEG-aware)
-- Open step3_degs_cpdb.ipynb. It:
-	- 	Computes per-cluster DEGs (Scanpy Wilcoxon, FDR < 0.05, logFC > 0)
-	- 	Writes bosteels_degs.txt (two columns: cell_type, gene)
-	- 	Runs cpdb_degs_analysis_method to produce cpdb_output_DEGs/
-6. Visualise Method-3 outputs
-- Open degs_metabolite_plots.ipynb to generate:
-	- 	top_metabolites_barplot.png
-	- 	metabolite_receiver_heatmap.png
-	- 	metabolite_network.png
+	- 	expression_matrix.csv
+	- 	cell_annotations.csv
+The expression matrix should have genes as rows and cells as columns. The metadata should contain the final cell-type or maturation-state annotation.
 
+2. Convert mouse genes to human HGNC symbols
+- Run mouse_to_human.py to create expression_matrix_human_cpdb.csv
+Rows correspond to human HGNC symbols and columns correspond to cells.
+
+3. Prepare CellPhoneDB input files
+- Open cpdb_bosteels.ipynb
+This notebook:
+* loads expression_matrix_human_cpdb.csv
+* loads the Bosteels metadata
+* aligns expression columns with metadata rows
+* writes bosteels_counts.h5ad
+* writes bosteels_meta.txt
+* downloads the CellPhoneDB v5 database into db/v5.0.0/
+
+4. Run DEG-aware CellPhoneDB Method 3
+- Open step3_degs_cpdb.ipynb.
+This notebook:
+* reads bosteels_counts.h5ad
+* reads bosteels_meta.txt
+* computes one-versus-rest DEGs per cell_type using Scanpy Wilcoxon testing
+* filters DEGs using adjusted p-value < 0.05 and positive log fold change
+* writes bosteels_degs.txt
+* runs cpdb_degs_analysis_method
+* writes outputs into cpdb_output_DEGs/
+Method 3 was used to emphasize context-dependent signaling in cDC1 maturation states.
+
+5. Generate small-molecule focused plots
+- Open degs_metabolite_plots.ipynb. It:
+This notebook:
+* reads the Method 3 output files from cpdb_output_DEGs/
+* extracts CellPhoneDB "Signaling by ..." family annotations
+* filters to curated small-molecule families
+* checks whether cholesterol-related families are present
+* counts supported sender-receiver pairs per family
+* generates the final bar plot, network, distribution plot, and receiver heatmap
+
+## Interpretation notes
+CellPhoneDB v5 represents small-molecule signaling through curated "Signaling by ..." families. These should be interpreted carefully because the unfiltered CellPhoneDB family labels can include both protein-centered interaction families and small-molecule families. For the final thesis figures, the output was therefore restricted to curated small-molecule families before interpretation.
+
+CellPhoneDB does not directly measure metabolites. It uses transcript-based proxies, such as producer enzyme expression and receptor or receptor complex expression. Under Method 3, an interaction is retained only when the required partners pass the expression threshold, and at least one interaction member appears in the user-provided DEG list. The final CellPhoneDB result should therefore be interpreted as a transcriptome-supported small-molecule interaction screen, not as direct evidence of metabolite abundance or transfer.
 
 ## Troubleshooting:
-1.
-```text
-AllCountsFilteredException: All counts filtered
-```
-This occurs when CPDB cannot match gene identifiers to its human database.
-	•	Ensure your expression row index contains HGNC symbols (uppercase) and that you pass counts_data="hgnc_symbol".
-	•	Drop rows with missing or None labels after the conversion step.
-	•	Remove duplicated gene symbols by aggregating to the max/mean expression per symbol before writing .h5ad.
-	•	Make sure expression_matrix_human*.csv and cell_annotations.csv share the same cell names.
+1. AllCountsFilteredException: All counts filtered
+This occurs when CellPhoneDB cannot match the supplied gene identifiers to its human database.
 
-2. 
-```text
-Can’t run cellphonedb plot …
-```
-The v5 PyPI package may not install a CLI. Use the Python API (as in the notebooks) or plot directly with pandas/seaborn.
+Suggested checks:
+* Ensure the expression row names are human HGNC symbols.
+* Use counts_data="hgnc_symbol".
+* Remove missing, None, or duplicated gene symbols after ortholog conversion.
+* Confirm that expression matrix columns and metadata cell barcodes match.
 
-3. 
-```text
-Unicode/decoding errors
-```
-If you ever see a UnicodeDecodeError while reading CPDB’s DB files, it usually stems from a mismatched CSV reader. Using the official db_utils.download_database(...) and the API (as in the notebooks) avoids custom CSV reading and resolves this.
+2. cellphonedb command not found
+The CellPhoneDB v5 PyPI package may not install a CLI entry point. Use the Python API in the notebooks instead.
+
+3. Unicode or decoding errors
+If a UnicodeDecodeError occurs while reading CellPhoneDB database files, re-download the database with:
+from cellphonedb.utils import db_utils
+db_utils.download_database("db/v5.0.0", "v5.0.0")
+Then rerun the notebook from a clean cpdb_3.8 kernel.
 
 ## 📎 Resources
 - [CellPhoneDB v5 github](https://github.com/ventolab/CellphoneDB)
