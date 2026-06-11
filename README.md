@@ -250,8 +250,8 @@ Commu_Score
 - number of significant edges
 - maximum communication score
 - mean communication score
-
 These ranked outputs were used for thesis-level comparison of ligand or metabolite prioritization across tools.
+
 ---
 ## Notes
 
