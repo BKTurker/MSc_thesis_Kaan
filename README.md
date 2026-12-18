@@ -25,7 +25,6 @@ Importantly, **cholesterol-associated families were present in the CellPhoneDB a
 | `cpdb_bosteels.ipynb` | Notebook for preparing CellPhoneDB input files and running the main CellPhoneDB workflow. |
 | `step3_degs_cpdb.ipynb` | DEG-aware CellPhoneDB Method 3 notebook. Computes DEGs per cell type with Scanpy and runs `cpdb_degs_analysis_method`. |
 | `degs_metabolite_plots.ipynb` | Reads Method-3 outputs, filters CPDB `"Signaling by ..."` annotations to curated small-molecule families, checks cholesterol support, and generates the final small-molecule bar plot, receiver heatmap, edge-count distribution, and network. |
-| `cpdb_output/` | CellPhoneDB outputs from non-DEG runs, where applicable. |
 | `cpdb_output_DEGs/` | CellPhoneDB Method 3 outputs, including `degs_analysis_significant_means...` and `degs_analysis_relevant_interactions...`. |
 | `cpdb_step3_plots/` | Final small-molecule-focused plots generated from Method 3 outputs. |
 
